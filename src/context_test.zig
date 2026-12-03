@@ -42,7 +42,7 @@ fn end(c: *Context) void {
 test "a context is what a switch saves: its registers, what its code runs inside, the message type its switches carry, and on Windows its stack bounds, and under ThreadSanitizer its fiber" {
     const native = @import("arch.zig").native;
     var size: usize = @sizeOf(native.Registers) + 2 * @sizeOf(?*anyopaque);
-    if (builtin.os.tag == .windows) size += @sizeOf(teb.Bounds);
+    if (builtin.target.os.tag == .windows) size += @sizeOf(teb.Bounds);
     if (builtin.sanitize_thread) size += @sizeOf(usize);
     try std.testing.expectEqual(std.mem.alignForward(usize, size, @alignOf(Context)), @sizeOf(Context));
 }
@@ -219,7 +219,7 @@ test "a context suspended on one thread resumes on another, and back" {
 }
 
 test "Windows: a context's stack bounds are its own while it runs, and it grows through its guard page" {
-    if (!supported or builtin.os.tag != .windows) return error.SkipZigTest;
+    if (!supported or builtin.target.os.tag != .windows) return error.SkipZigTest;
     const Probe = struct {
         var driver: Context = .{};
         var task: Context = undefined;
@@ -260,7 +260,7 @@ test "Windows: a context's stack bounds are its own while it runs, and it grows 
 }
 
 test "Windows: a switch from any depth to a stack below its own leaves it under the bounds the system grows it by" {
-    if (!supported or builtin.os.tag != .windows) return error.SkipZigTest;
+    if (!supported or builtin.target.os.tag != .windows) return error.SkipZigTest;
     // Every place a switch can stand in a page, on a fresh stack: one of
     // them has the switch's first touch of a new page land in the guard
     // page, which the system grows only inside the thread's bounds. Those

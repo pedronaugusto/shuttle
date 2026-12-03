@@ -23,7 +23,7 @@ const builtin = @import("builtin");
 const std = @import("std");
 const teb = @import("../teb.zig");
 
-const is_windows = builtin.os.tag == .windows;
+const is_windows = builtin.target.os.tag == .windows;
 
 /// The floating-point control state a context keeps: MXCSR, then the x87
 /// control word. One word, so a switch compares the two at once.
@@ -58,7 +58,7 @@ pub const Registers = extern struct {
 /// shuttle's contexts cannot run with one. Zig's own x86_64 backend, which
 /// builds Debug by default, encodes none of these instructions: there they
 /// take the LLVM backend (`-fllvm`, or any release mode).
-pub const shadow_stacks = builtin.os.tag == .linux and builtin.zig_backend == .stage2_llvm;
+pub const shadow_stacks = builtin.target.os.tag == .linux and builtin.zig_backend == .stage2_llvm;
 
 /// A stack's shadow stack: one past its highest byte, and the shadow stack
 /// pointer the next context made on the stack starts at, which has a

@@ -23,7 +23,7 @@ const native = @import("arch.zig").native;
 
 pub const Bytes = aegis.units.Bytes(usize);
 
-const is_windows = builtin.os.tag == .windows;
+const is_windows = builtin.target.os.tag == .windows;
 
 /// The lowest byte of the reservation: the guard starts here.
 base: usize,

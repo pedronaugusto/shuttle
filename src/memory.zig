@@ -6,7 +6,7 @@ const aegis = @import("aegis");
 const posix = std.posix;
 const windows = std.os.windows;
 
-const is_windows = builtin.os.tag == .windows;
+const is_windows = builtin.target.os.tag == .windows;
 
 pub const page_size_min = std.heap.page_size_min;
 pub const Pages = []align(page_size_min) u8;
@@ -28,7 +28,7 @@ pub fn reserve(len: usize) Error!Pages {
     if (@hasField(posix.MAP, "NORESERVE")) flags.NORESERVE = true;
     // Elsewhere the mark asks for read-write memory: OpenBSD's is given at
     // commit, and FreeBSD's would make a mapping that grows of itself.
-    if (builtin.os.tag == .linux) flags.STACK = true;
+    if (builtin.target.os.tag == .linux) flags.STACK = true;
     return posix.mmap(null, len, .{}, flags, -1, 0) catch error.SystemResources;
 }
 
@@ -59,7 +59,7 @@ pub fn release(memory: Pages) void {
 /// Whether this kernel has guard regions (Linux 6.13 and later): one page
 /// tried and released.
 pub fn guardRegions() bool {
-    if (builtin.os.tag != .linux) return false;
+    if (builtin.target.os.tag != .linux) return false;
     const page = pageSize();
     const probe = reserve(page) catch return false;
     defer release(probe);
@@ -72,7 +72,7 @@ pub fn guardRegions() bool {
 /// guard region, which splits no mapping and so costs nothing against
 /// `vm.max_map_count`. It stays through `discard` and `commit`.
 pub fn installGuard(memory: Pages) Error!void {
-    if (builtin.os.tag != .linux) return error.SystemResources;
+    if (builtin.target.os.tag != .linux) return error.SystemResources;
     const madv_guard_install = 102;
     if (std.os.linux.errno(std.os.linux.madvise(memory.ptr, memory.len, madv_guard_install)) != .SUCCESS) return error.SystemResources;
 }
@@ -94,7 +94,7 @@ pub fn commit(memory: Pages, as_guard: bool) Error!void {
         }
     }
     aegis.assert.invariant(!as_guard, "only Windows commits a guard page");
-    if (builtin.os.tag == .openbsd) {
+    if (builtin.target.os.tag == .openbsd) {
         // OpenBSD refuses a stack pointer into memory not mapped as a
         // stack, and maps one only read-write: mapped again in place.
         const flags: posix.MAP = .{ .TYPE = .PRIVATE, .ANONYMOUS = true, .FIXED = true, .STACK = true };
@@ -114,7 +114,7 @@ pub fn commit(memory: Pages, as_guard: bool) Error!void {
 /// pages it did not take stay usable as they were.
 pub fn discard(memory: Pages) bool {
     if (is_windows) return false;
-    const advice: u32 = if (builtin.os.tag == .linux) std.os.linux.MADV.DONTNEED else posix.MADV.FREE;
+    const advice: u32 = if (builtin.target.os.tag == .linux) std.os.linux.MADV.DONTNEED else posix.MADV.FREE;
     posix.madvise(memory.ptr, memory.len, advice) catch return false;
     return true;
 }
@@ -122,7 +122,7 @@ pub fn discard(memory: Pages) bool {
 /// Linux: the most mappings a process may hold (`vm.max_map_count`), or
 /// null where it cannot be read.
 pub fn maxMapCount() ?u64 {
-    if (builtin.os.tag != .linux) return null;
+    if (builtin.target.os.tag != .linux) return null;
     const linux = std.os.linux;
     const rc = linux.open("/proc/sys/vm/max_map_count", .{ .ACCMODE = .RDONLY, .CLOEXEC = true }, 0);
     if (linux.errno(rc) != .SUCCESS) return null;

@@ -49,7 +49,7 @@ fn mappingOf(gpa: std.mem.Allocator, address: usize) !?[2]usize {
 }
 
 test "on Linux 6.13 and later a pool's guards are guard regions, and its stacks side by side one mapping" {
-    if (comptime builtin.os.tag != .linux) return error.SkipZigTest;
+    if (comptime builtin.target.os.tag != .linux) return error.SkipZigTest;
     const version = kernelVersion() orelse return error.SkipZigTest;
     if (version[0] < 6 or (version[0] == 6 and version[1] < 13)) return error.SkipZigTest;
     try std.testing.expect(memory.guardRegions());

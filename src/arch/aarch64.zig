@@ -27,12 +27,12 @@ const builtin = @import("builtin");
 const std = @import("std");
 const teb = @import("../teb.zig");
 
-const is_windows = builtin.os.tag == .windows;
+const is_windows = builtin.target.os.tag == .windows;
 
 /// Whether x18 is the platform register here, which LLVM never allocates and
 /// refuses in a clobber list: Apple targets, Windows, Android and Fuchsia.
-pub const reserves_x18 = builtin.os.tag.isDarwin() or is_windows or builtin.os.tag == .fuchsia or builtin.abi.isAndroid() or
-    @import("std").Target.aarch64.featureSetHas(builtin.cpu.features, .reserve_x18);
+pub const reserves_x18 = builtin.target.os.tag.isDarwin() or is_windows or builtin.target.os.tag == .fuchsia or builtin.target.abi.isAndroid() or
+    @import("std").Target.aarch64.featureSetHas(builtin.target.cpu.features, .reserve_x18);
 
 /// The floating-point control state a context keeps: FPCR (rounding mode,
 /// flush-to-zero, default NaN and the trap enables).

@@ -43,7 +43,7 @@ const Stack = @import("Stack.zig");
 const native = @import("arch.zig").native;
 
 const Bytes = Stack.Bytes;
-const is_windows = builtin.os.tag == .windows;
+const is_windows = builtin.target.os.tag == .windows;
 
 pub const Class = struct {
     /// Usable bytes of each stack, rounded up to whole pages.

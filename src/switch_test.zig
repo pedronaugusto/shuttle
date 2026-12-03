@@ -17,8 +17,8 @@ const native = @import("arch.zig").native;
 const aarch64 = @import("arch.zig").aarch64;
 const supported = @import("arch.zig").supported;
 
-const is_windows = builtin.os.tag == .windows;
-const arch = builtin.cpu.arch;
+const is_windows = builtin.target.os.tag == .windows;
+const arch = builtin.target.cpu.arch;
 
 /// The context every class's probe switches to: it overwrites the
 /// registers and switches back, forever.
@@ -658,7 +658,7 @@ noinline fn holdControl(p: *ControlProbe) void {
 
 test "each context keeps its own floating-point control state across a switch, both ways" {
     if (!supported) return error.SkipZigTest;
-    if (arch == .riscv64 and !std.Target.riscv.featureSetHas(builtin.cpu.features, .f)) return error.SkipZigTest;
+    if (arch == .riscv64 and !std.Target.riscv.featureSetHas(builtin.target.cpu.features, .f)) return error.SkipZigTest;
     try Scrambler.start();
     defer Scrambler.finish();
     var p: ControlProbe = .{ .pattern = probeControl() };
