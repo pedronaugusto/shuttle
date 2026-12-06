@@ -24,7 +24,6 @@ pub fn dev(b: *std.Build, tools: type) void {
     const package = b.dependency("shuttle", .{ .target = target, .optimize = optimize });
     const p = package.builder;
     const module = package.module("shuttle");
-    const aegis = p.dependency("aegis", .{ .target = target, .optimize = optimize });
     const filters: []const []const u8 = if (test_filter) |filter| &.{filter} else &.{};
 
     const test_step = b.step("test", "Run the tests, the fault program, the example and each benchmark once");
@@ -88,9 +87,9 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = optimize,
         },
     });
-    // A project that depends on shuttle by path, with only the packages
-    // shuttle needs: the build a consumer gets.
-    tools.preflight.addConsumerCheck(b, p, .{ .package = "shuttle", .program = p.path("ci/consumer.zig"), .packages = &.{aegis}, .modules = &.{"shuttle"} });
+    // A project that depends on shuttle by path, with the packages its
+    // manifest depends on: the build a consumer gets.
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "shuttle", .program = p.path("ci/consumer.zig"), .modules = &.{"shuttle"} });
 }
 
 /// The tests run in the `shuttle` module itself, which gets shakedown for
