@@ -8,6 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Requires Zig 0.17.1 (`minimum_zig_version`), the family's Zig.
 - Development on preflight fab26f2, and the workflow generated for its ci, release and nightly tiers.
 
 ## [0.6.0] - 2026-11-27

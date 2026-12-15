@@ -258,7 +258,7 @@ compile in CI and are not run there.
 
 ## Built with
 
-- [Zig](https://ziglang.org) 0.17.0 and its standard library, and
+- [Zig](https://ziglang.org) 0.17.1 and its standard library, and
   [aegis](https://github.com/pedronaugusto/aegis) for checked sizes.
 - [bay](https://github.com/pedronaugusto/bay) runs shuttle's development.
   [preflight](https://github.com/pedronaugusto/preflight) (the source checks,
