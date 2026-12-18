@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Requires Zig 0.17.1 (`minimum_zig_version`), the family's Zig.
-- Development on preflight 67c59be, and the workflow generated for its ci, release and nightly tiers (its Linux release legs in pairs and its Windows links in one job).
+- Development on preflight 5c92696, and the workflow generated for its ci, release and nightly tiers (its Linux release legs in pairs and its Windows links in one job).
 
 ## [0.6.0] - 2026-11-27
 
