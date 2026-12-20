@@ -10,6 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Development on preflight 0.23.1, the workflow generated for it; `site` in ci/preflight.json says what the package
   is in a release's `site.json`.
+- The development build pins shakedown 0.8.0, its release, where it pinned commit fc6717c.
 - Development on preflight 0.21.1, the workflow generated for it. The consumer check no longer lists its packages by
   hand (`.packages`, gone in preflight 0.21): its build reads what a fetch of the package brings from its manifest.
 - Follows Zig 0.17's deprecations: `builtin.cpu`, `builtin.os` and `builtin.abi` through `builtin.target`, and
