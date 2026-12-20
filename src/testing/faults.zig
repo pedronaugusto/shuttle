@@ -153,6 +153,8 @@ fn movedTask(g: *Gen, _: ?shuttle.Context.Nothing) callconv(.c) noreturn {
 fn resumeParked() void {
     var own: shuttle.Context = .{};
     home = &own;
+    // `own` is this call's frame: `home` must not point into it once the call returns.
+    defer home = undefined;
     _ = shuttle.switchTo(&own, &parked, shuttle.Context.Nothing, null);
 }
 
@@ -164,6 +166,8 @@ fn movedCaught() !void {
     task_context = try shuttle.Context.init(&moved_stack, *Gen, shuttle.Context.Nothing, movedTask, &g);
     var own: shuttle.Context = .{};
     home = &own;
+    // `own` is this call's frame: `home` must not point into it once the call returns.
+    defer home = undefined;
     _ = shuttle.switchTo(&own, &task_context, shuttle.Context.Nothing, null);
     // The body is parked: no coroutine runs on this thread.
     const thread = try std.Thread.spawn(.{}, resumeParked, .{});
