@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Development on preflight 0.21.1, the workflow generated for it. The consumer check no longer lists its packages by
+  hand (`.packages`, gone in preflight 0.21): its build reads what a fetch of the package brings from its manifest.
+- Follows Zig 0.17's deprecations: `builtin.cpu`, `builtin.os` and `builtin.abi` through `builtin.target`, and
+  `std.builtin.CallingConvention` as `std.lang.CallingConvention`. Behaviour is unchanged.
+
 ## [0.6.0] - 2026-11-27
 
 ### Breaking

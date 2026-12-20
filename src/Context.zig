@@ -23,7 +23,7 @@ const sanitizer = @import("sanitizer.zig");
 const teb = @import("teb.zig");
 const trace_ = @import("trace.zig");
 
-const is_windows = builtin.os.tag == .windows;
+const is_windows = builtin.target.os.tag == .windows;
 
 /// Saved while the context is suspended.
 registers: native.Registers = undefined,
@@ -121,7 +121,7 @@ pub fn argRefusal(comptime Arg: type) ?[]const u8 {
     };
     if (pointer.size == .slice) return "a context's argument is one address, not the slice " ++ @typeName(Arg);
     switch (@typeInfo(pointer.child)) {
-        .@"fn" => |f| if (!std.meta.eql(f.attrs.@"callconv", std.builtin.CallingConvention.c))
+        .@"fn" => |f| if (!std.meta.eql(f.attrs.@"callconv", std.lang.CallingConvention.c))
             return "a function a context is handed is callconv(.c), as the C call that hands it over: not " ++ @typeName(Arg),
         else => {},
     }

@@ -16,7 +16,7 @@ const native = @import("arch.zig").native;
 
 /// Whether frame records can be followed: not where frame pointers are
 /// omitted (`-fomit-frame-pointer`), nor on Windows x64.
-pub const by_records = !builtin.omit_frame_pointer and !(builtin.os.tag == .windows and builtin.cpu.arch == .x86_64);
+pub const by_records = !builtin.omit_frame_pointer and !(builtin.target.os.tag == .windows and builtin.target.cpu.arch == .x86_64);
 
 /// Whether a suspended context's trace can be walked: by its frame records.
 pub const suspended_available = by_records;
@@ -63,7 +63,7 @@ pub inline fn framePointer() usize {
 /// where frame pointers are omitted and the frame pointer register holds
 /// anything.
 pub inline fn stackPointer() usize {
-    return switch (builtin.cpu.arch) {
+    return switch (builtin.target.cpu.arch) {
         // glint-ignore: P007 -- boundary: reads the stack pointer register
         .x86_64 => asm volatile ("movq %%rsp, %[sp]"
             : [sp] "=r" (-> usize),
@@ -85,7 +85,7 @@ pub inline fn stackPointer() usize {
 /// when it is `@returnAddress()` of that caller), to the stack's first frame
 /// inside `[low, high)`.
 pub noinline fn here(first: usize, low: usize, high: usize, out: []usize) []usize {
-    if (builtin.os.tag == .windows and builtin.cpu.arch == .x86_64) {
+    if (builtin.target.os.tag == .windows and builtin.target.cpu.arch == .x86_64) {
         return std.debug.captureCurrentStackTrace(.{ .first_address = first }, out).return_addresses;
     }
     const walked = walk(@frameAddress(), low, high, out);

@@ -38,19 +38,19 @@ pub const Diagnosis = union(enum) {
 /// The DWARF numbers of the stack pointer, the frame pointer and the
 /// program counter, by which std's register context is read on every
 /// architecture.
-const sp_register: u16 = switch (builtin.cpu.arch) {
+const sp_register: u16 = switch (builtin.target.cpu.arch) {
     .x86_64 => 7,
     .aarch64 => 31,
     .riscv64 => 2,
     else => 0,
 };
-const fp_register: u16 = switch (builtin.cpu.arch) {
+const fp_register: u16 = switch (builtin.target.cpu.arch) {
     .x86_64 => 6,
     .aarch64 => 29,
     .riscv64 => 8,
     else => 0,
 };
-const pc_register: u16 = switch (builtin.cpu.arch) {
+const pc_register: u16 = switch (builtin.target.cpu.arch) {
     .x86_64 => 16,
     .aarch64 => 32,
     else => 0,
@@ -71,7 +71,7 @@ fn register(ctx: std.debug.CpuContextPtr, number: u16) ?usize {
     var copy = ctx.*;
     const bytes = copy.dwarfRegisterBytes(number) catch return null;
     if (bytes.len != @sizeOf(usize)) return null;
-    return std.mem.readInt(usize, bytes[0..@sizeOf(usize)], builtin.cpu.arch.endian());
+    return std.mem.readInt(usize, bytes[0..@sizeOf(usize)], builtin.target.cpu.arch.endian());
 }
 
 /// The segfault handler that names a stack overflow and ends the process

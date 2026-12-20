@@ -64,7 +64,7 @@ fn poolProgram(_: void, c: *shake.Case) !void {
 /// The lowest byte a thread other than the stack's own can make usable: on
 /// Windows the page below what is committed is the stack's guard page.
 pub fn lowestWritable(s: Stack) usize {
-    return if (@import("builtin").os.tag == .windows) s.bottom + std.heap.pageSize() else s.bottom;
+    return if (@import("builtin").target.os.tag == .windows) s.bottom + std.heap.pageSize() else s.bottom;
 }
 
 fn classOf(s: Stack) usize {

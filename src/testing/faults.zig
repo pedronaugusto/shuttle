@@ -257,7 +257,7 @@ fn expectDeath(io: std.Io, arena: std.mem.Allocator, self: []const u8, case: Cas
         return error.Survived;
     }
     // Windows names a stack overflow itself, as an exception std reports.
-    const windows_overflow = builtin.os.tag == .windows and std.mem.startsWith(u8, case.name, "overflow");
+    const windows_overflow = builtin.target.os.tag == .windows and std.mem.startsWith(u8, case.name, "overflow");
     if (windows_overflow) return;
     for (case.says) |said| if (std.mem.find(u8, run.stderr, said) == null) {
         std.debug.print("{s}: the child did not say \"{s}\"; it wrote:\n{s}\n", .{ case.name, said, run.stderr });

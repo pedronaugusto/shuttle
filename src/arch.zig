@@ -9,15 +9,15 @@ pub const aarch64 = @import("arch/aarch64.zig");
 pub const riscv64 = @import("arch/riscv64.zig");
 
 /// Whether shuttle has a switch for this architecture.
-pub const supported = switch (builtin.cpu.arch) {
+pub const supported = switch (builtin.target.cpu.arch) {
     .x86_64, .aarch64, .riscv64 => true,
     else => false,
 };
 
 /// This architecture's switch.
-pub const native = switch (builtin.cpu.arch) {
+pub const native = switch (builtin.target.cpu.arch) {
     .x86_64 => x86_64,
     .aarch64 => aarch64,
     .riscv64 => riscv64,
-    else => @compileError("shuttle has no switch for " ++ @tagName(builtin.cpu.arch)),
+    else => @compileError("shuttle has no switch for " ++ @tagName(builtin.target.cpu.arch)),
 };

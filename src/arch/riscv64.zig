@@ -10,7 +10,7 @@
 const builtin = @import("builtin");
 const std = @import("std");
 
-const has_float = std.Target.riscv.featureSetHas(builtin.cpu.features, .f);
+const has_float = std.Target.riscv.featureSetHas(builtin.target.cpu.features, .f);
 
 /// The floating-point control state a context keeps: fcsr, or nothing
 /// without the F extension.

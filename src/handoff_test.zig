@@ -261,7 +261,7 @@ test "a stack the system refuses to make usable is an error at its take, and is 
     // commit's mprotect fails there with EACCES. (A hole in the range is no
     // refusal on FreeBSD, whose mprotect skips it.) Windows releases a
     // reservation only whole, and OpenBSD commits by mapping in place.
-    if (builtin.os.tag == .windows or builtin.os.tag == .openbsd) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows or builtin.target.os.tag == .openbsd) return error.SkipZigTest;
     const io = std.testing.io;
     var pool = try Pool.init(std.testing.allocator, .{ .classes = &.{.{ .size = .fromRaw(64 * 1024), .count = 2 }} });
     defer pool.deinit();
