@@ -1,4 +1,5 @@
 {
+  "site": {"description": "Stackful contexts for Zig: a switch that keeps what a call keeps, guarded stacks, coroutines and generators", "category": "system", "license": "MIT"},
   "policy": "family",
   "sources": [
     "src"
