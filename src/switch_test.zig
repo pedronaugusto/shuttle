@@ -672,10 +672,10 @@ test "each context keeps its own floating-point control state across a switch, b
     try std.testing.expectEqual(p.saved, native.control());
 }
 
-// What the compiler itself keeps.
-
 test "x86_64: the word a switch compares control states by is zero past them on both sides, the thread's own context included" {
     if (arch != .x86_64) return error.SkipZigTest;
+    // Defined from the start, whatever the memory held.
+    if (comptime (Context{}).registers.control.pad != 0) @compileError("a context starts with its control state zeroed");
     const Probe = struct {
         var task: Context = undefined;
         fn run(own: *Context, _: ?Context.Nothing) callconv(.c) noreturn {
@@ -692,6 +692,8 @@ test "x86_64: the word a switch compares control states by is zero past them on 
     try std.testing.expectEqual(@as(u16, 0), own.registers.control.pad);
     try std.testing.expectEqual(@as(u16, 0), Probe.task.registers.control.pad);
 }
+
+// What the compiler itself keeps.
 
 test "values the switching code keeps in vector registers survive a context that overwrites them" {
     if (!supported) return error.SkipZigTest;

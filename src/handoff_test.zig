@@ -176,7 +176,7 @@ test "a pool of no classes is empty: it holds no stack and hands none out" {
     try std.testing.expectEqual(@as(u32, 0), pool.reached());
     try std.testing.expect(try pool.take(.fromRaw(1)) == null);
     try std.testing.expect(try pool.takeExactly(.fromRaw(1)) == null);
-    var sizes: [1]@import("Stack.zig").Bytes = undefined;
+    var sizes: [1]Stack.Bytes = undefined;
     try std.testing.expectEqual(@as(usize, 0), pool.sizes(&sizes).len);
 }
 
