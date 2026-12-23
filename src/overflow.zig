@@ -108,7 +108,7 @@ fn traceOverflowed(low: usize, high: usize, context: ?std.debug.CpuContextPtr) s
         n = 1;
     }
     const fp = register(ctx, fp_register) orelse return;
-    n += trace.walk(fp, low, high, addresses[n..]).len;
+    n += trace.walk(fp, low, high, null, addresses[n..]).len;
     var buffer: [64]u8 = undefined;
     const stderr = std.debug.lockStderr(&buffer).terminal();
     defer std.debug.unlockStderr();

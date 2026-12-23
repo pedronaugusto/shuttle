@@ -25,21 +25,32 @@ pub const suspended_available = by_records;
 pub const max_frame = 16 * 1024 * 1024;
 
 /// The return addresses of the frames from the one whose frame pointer is
-/// `fp`, innermost first, into `out`: while each frame record lies inside
-/// `[low, high)`, up to a frame whose caller or return address is zero.
-pub fn walk(start: usize, low: usize, high: usize, out: []usize) []usize {
+/// `start`, innermost first, into `out`: while each frame record lies inside
+/// `[low, high)`, up to a frame whose caller or return address is zero. They
+/// start at the frame that returns to `first`, however many lie below it, or
+/// at the innermost one when `first` is null or no frame returns to it.
+pub fn walk(start: usize, low: usize, high: usize, first: ?usize, out: []usize) []usize {
     if (!by_records) return out[0..0];
     var fp = start;
     var n: usize = 0;
-    while (n < out.len) {
+    // Until `first` is met `out` holds the innermost frames, which are the
+    // trace if it never is.
+    var wait_for = first;
+    while (wait_for != null or n < out.len) {
         const record_low = fp +% @as(usize, @bitCast(@as(isize, @min(native.record_caller, native.record_return))));
         const record_high = record_low +% 2 * @sizeOf(usize);
         if (fp % @alignOf(usize) != 0 or record_low < low or record_high > high or record_high < record_low) break;
         const caller = load(fp, native.record_caller);
         const ra = native.returnAddress(load(fp, native.record_return));
         if (ra <= 1) break;
-        out[n] = ra;
-        n += 1;
+        if (wait_for == ra) {
+            wait_for = null;
+            n = 0;
+        }
+        if (n < out.len) {
+            out[n] = ra;
+            n += 1;
+        }
         // The stack grows down: a caller's frame is above its callee's, and
         // not further than any frame is large.
         if (caller <= fp or caller - fp > max_frame) break;
@@ -82,14 +93,15 @@ pub inline fn stackPointer() usize {
 
 /// The running code's return addresses, innermost first, into `out`, from
 /// the frame that returns to `first` (the caller's caller of this function,
-/// when it is `@returnAddress()` of that caller), to the stack's first frame
-/// inside `[low, high)`.
+/// when it is `@returnAddress()` of that caller), or from the innermost when
+/// none returns there, to the stack's first frame inside `[low, high)`.
 pub noinline fn here(first: usize, low: usize, high: usize, out: []usize) []usize {
     if (builtin.target.os.tag == .windows and builtin.target.cpu.arch == .x86_64) {
-        return std.debug.captureCurrentStackTrace(.{ .first_address = first }, out).return_addresses;
+        const from = std.debug.captureCurrentStackTrace(.{ .first_address = first }, out).return_addresses;
+        if (from.len > 0) return from;
+        // std's capture is empty when no frame returns to `first`.
+        return std.debug.captureCurrentStackTrace(.{}, out).return_addresses;
     }
-    const walked = walk(@frameAddress(), low, high, out);
-    const from = std.mem.findScalar(usize, walked, first) orelse return walked;
-    @memmove(out[0 .. walked.len - from], walked[from..]);
-    return out[0 .. walked.len - from];
+    // Not a tail call: the walk starts at this function's own frame.
+    return @call(.never_tail, walk, .{ @frameAddress(), low, high, first, out });
 }

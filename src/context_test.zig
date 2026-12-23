@@ -160,6 +160,57 @@ test "a context's trace ends at its first frame, inside its stack, whether it is
     try std.testing.expectEqualSlices(usize, Probe.running[4..Probe.running_len], Probe.task.traceFrom(stackOf(&Probe.task), first, &from));
 }
 
+test "a trace starts at the same frame however short the buffer, running or suspended" {
+    if (!supported or builtin.omit_frame_pointer) return error.SkipZigTest;
+    const Probe = struct {
+        var driver: Context = .{};
+        var task: Context = undefined;
+        /// Where the next trace starts, null for the caller of `trace`, and
+        /// where it goes.
+        var first: ?usize = null;
+        var out: []usize = &.{};
+        var len: usize = 0;
+        fn run(_: ?Context.Nothing, _: ?Context.Nothing) callconv(.c) noreturn {
+            // Every round from the same call sites.
+            while (true) deeper(3);
+        }
+        noinline fn deeper(n: usize) void {
+            if (n > 0) {
+                deeper(n - 1);
+                std.mem.doNotOptimizeAway(n);
+                return;
+            }
+            const stack = stackOf(&task);
+            const taken = if (first) |f| task.traceFrom(stack, f, out) else task.trace(stack, out);
+            len = taken.len;
+            _ = Context.switchTo(&task, &driver, Context.Nothing, null);
+        }
+        /// The running context's trace from `from`, into `buffer`.
+        fn take(from: ?usize, buffer: []usize) []usize {
+            first = from;
+            out = buffer;
+            _ = Context.switchTo(&driver, &task, Context.Nothing, null);
+            return buffer[0..len];
+        }
+    };
+    try make(&Probe.task, ?Context.Nothing, Context.Nothing, Probe.run, null);
+    defer end(&Probe.task);
+    var long: [64]usize = undefined;
+    const all = Probe.take(null, &long);
+    // deeper four times and run, as above.
+    try std.testing.expect(all.len >= 5 and all.len < long.len);
+    var short: [64]usize = undefined;
+    for (1..all.len) |room| try std.testing.expectEqualSlices(usize, all[0..room], Probe.take(null, short[0..room]));
+    // From the call site in `run`, further up than the buffer is long.
+    try std.testing.expectEqualSlices(usize, all[4..5], Probe.take(all[4], short[0..1]));
+    // No frame returns to address 1: the innermost frame, whatever it is.
+    try std.testing.expectEqual(@as(usize, 1), Probe.take(1, short[0..1]).len);
+    if (!walking.suspended_available) return;
+    const stack = stackOf(&Probe.task);
+    try std.testing.expectEqualSlices(usize, all[4..5], Probe.task.traceFrom(stack, all[4], short[0..1]));
+    try std.testing.expectEqualSlices(usize, all[1..3], Probe.task.traceFrom(stack, 1, short[0..2]));
+}
+
 test "std's own stack walk on a context's stack ends at the context's first frame" {
     if (!supported) return error.SkipZigTest;
     const Probe = struct {

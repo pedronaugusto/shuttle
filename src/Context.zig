@@ -239,12 +239,10 @@ pub noinline fn trace(c: *const Context, stack: *const Stack, out: []usize) []us
 
 /// As `trace`, starting at the frame that returns to `first_address`
 /// (an earlier frame's call site, which the caller kept), or at the
-/// innermost frame when `first_address` is none of them.
+/// innermost frame when `first_address` is none of them. Where it starts
+/// does not depend on how much `out` holds.
 pub noinline fn traceFrom(c: *const Context, stack: *const Stack, first_address: usize, out: []usize) []usize {
     const s = stack;
     if (s.contains(trace_.stackPointer())) return trace_.here(first_address, s.bottom, s.end, out);
-    const walked = trace_.walk(c.registers.fp, s.bottom, s.end, out);
-    const from = std.mem.findScalar(usize, walked, first_address) orelse return walked;
-    @memmove(out[0 .. walked.len - from], walked[from..]);
-    return out[0 .. walked.len - from];
+    return trace_.walk(c.registers.fp, s.bottom, s.end, first_address, out);
 }

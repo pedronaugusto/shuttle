@@ -10,6 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `Pool.init` with no classes makes an empty pool: it counts no stacks and its `take` returns null.
 - On x86_64 a switch between a thread's own context and another with the same MXCSR and x87 control word leaves both registers unwritten: a thread's own context starts zeroed, the padding compared with them included.
+- `Context.trace` and `traceFrom` start at the frame they name however short the buffer, and leave the frames below it out. From an address no frame returns to, `traceFrom` starts at the innermost frame on Windows x64 too.
 
 ## [0.6.1] - 2026-12-20
 
