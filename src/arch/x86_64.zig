@@ -30,7 +30,8 @@ const is_windows = builtin.target.os.tag == .windows;
 pub const Control = extern struct {
     mxcsr: u32,
     x87: u16,
-    /// Zero, so that equal states compare equal.
+    /// Zero from a context's start, and written by no switch, so that equal
+    /// states compare equal.
     pad: u16 = 0,
 };
 

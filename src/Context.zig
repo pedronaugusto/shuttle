@@ -25,8 +25,9 @@ const trace_ = @import("trace.zig");
 
 const is_windows = builtin.target.os.tag == .windows;
 
-/// Saved while the context is suspended.
-registers: native.Registers = undefined,
+/// Saved while the context is suspended. Zero before that, the padding no
+/// switch writes included: a switch compares it with the control state.
+registers: native.Registers = std.mem.zeroes(native.Registers),
 /// Windows: the thread information block's stack fields, saved while the
 /// context is suspended; the switch's assembly exchanges them.
 bounds: if (is_windows) teb.Bounds else void = if (is_windows) undefined else {},

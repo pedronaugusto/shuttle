@@ -674,6 +674,25 @@ test "each context keeps its own floating-point control state across a switch, b
 
 // What the compiler itself keeps.
 
+test "x86_64: the word a switch compares control states by is zero past them on both sides, the thread's own context included" {
+    if (arch != .x86_64) return error.SkipZigTest;
+    const Probe = struct {
+        var task: Context = undefined;
+        fn run(own: *Context, _: ?Context.Nothing) callconv(.c) noreturn {
+            _ = Context.switchTo(&task, own, Context.Nothing, null);
+            unreachable; // unreachable: the test ends the context without switching back
+        }
+    };
+    var stack = try Stack.init(.{ .size = .fromRaw(64 * 1024) });
+    defer stack.deinit();
+    var own: Context = .{};
+    Probe.task = try Context.init(&stack, *Context, Context.Nothing, Probe.run, &own);
+    defer Probe.task.deinit(&stack);
+    _ = Context.switchTo(&own, &Probe.task, Context.Nothing, null);
+    try std.testing.expectEqual(@as(u16, 0), own.registers.control.pad);
+    try std.testing.expectEqual(@as(u16, 0), Probe.task.registers.control.pad);
+}
+
 test "values the switching code keeps in vector registers survive a context that overwrites them" {
     if (!supported) return error.SkipZigTest;
     try Scrambler.start();
