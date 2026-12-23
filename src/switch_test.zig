@@ -676,7 +676,7 @@ test "x86_64: the word a switch compares control states by is zero past them on 
     if (arch != .x86_64) return error.SkipZigTest;
     // Defined from the start, whatever the memory held.
     if (comptime (Context{}).registers.control.pad != 0) @compileError("a context starts with its control state zeroed");
-    const Probe = struct {
+    const PadProbe = struct {
         var task: Context = undefined;
         fn run(own: *Context, _: ?Context.Nothing) callconv(.c) noreturn {
             _ = Context.switchTo(&task, own, Context.Nothing, null);
@@ -686,11 +686,11 @@ test "x86_64: the word a switch compares control states by is zero past them on 
     var stack = try Stack.init(.{ .size = .fromRaw(64 * 1024) });
     defer stack.deinit();
     var own: Context = .{};
-    Probe.task = try Context.init(&stack, *Context, Context.Nothing, Probe.run, &own);
-    defer Probe.task.deinit(&stack);
-    _ = Context.switchTo(&own, &Probe.task, Context.Nothing, null);
+    PadProbe.task = try Context.init(&stack, *Context, Context.Nothing, PadProbe.run, &own);
+    defer PadProbe.task.deinit(&stack);
+    _ = Context.switchTo(&own, &PadProbe.task, Context.Nothing, null);
     try std.testing.expectEqual(@as(u16, 0), own.registers.control.pad);
-    try std.testing.expectEqual(@as(u16, 0), Probe.task.registers.control.pad);
+    try std.testing.expectEqual(@as(u16, 0), PadProbe.task.registers.control.pad);
 }
 
 // What the compiler itself keeps.
