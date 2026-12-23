@@ -168,6 +168,18 @@ test "a pool hands out the smallest class that fits, keeps guards between its st
     pool.give(again);
 }
 
+test "a pool of no classes is empty: it holds no stack and hands none out" {
+    if (!supported) return error.SkipZigTest;
+    var pool = try Pool.init(std.testing.allocator, .{ .classes = &.{} });
+    defer pool.deinit();
+    try std.testing.expectEqual(@as(u32, 0), pool.count());
+    try std.testing.expectEqual(@as(u32, 0), pool.reached());
+    try std.testing.expect(try pool.take(.fromRaw(1)) == null);
+    try std.testing.expect(try pool.takeExactly(.fromRaw(1)) == null);
+    var sizes: [1]@import("Stack.zig").Bytes = undefined;
+    try std.testing.expectEqual(@as(usize, 0), pool.sizes(&sizes).len);
+}
+
 test "a pool numbers its stacks once across its classes, counts those in use, and can keep to one class" {
     if (!supported) return error.SkipZigTest;
     var pool = try Pool.init(std.testing.allocator, .{ .classes = &.{

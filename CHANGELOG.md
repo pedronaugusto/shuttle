@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Pool.init` with no classes makes an empty pool: it counts no stacks and its `take` returns null.
+
 ## [0.6.1] - 2026-12-20
 
 ### Changed

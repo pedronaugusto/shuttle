@@ -52,7 +52,8 @@ pub const Class = struct {
 };
 
 pub const Options = struct {
-    /// The classes, in any order; no two of the same size.
+    /// The classes, in any order; no two of the same size. With none the
+    /// pool is empty, and `take` finds no stack.
     classes: []const Class,
     /// Bytes of guard below each stack, as `Stack.Options.guard`.
     guard: ?Bytes = null,
@@ -254,7 +255,7 @@ pub fn init(gpa: std.mem.Allocator, options: Options) InitError!Pool {
             return a.layout.usable < b.layout.usable;
         }
     }.less);
-    for (shelves[1..], shelves[0..shelves.len -| 1]) |s, before| if (s.layout.usable == before.layout.usable) return error.InvalidClasses;
+    for (shelves[@min(1, shelves.len)..], shelves[0..shelves.len -| 1]) |s, before| if (s.layout.usable == before.layout.usable) return error.InvalidClasses;
     var total: u32 = 0;
     var bytes: usize = 0;
     for (shelves) |*s| {
