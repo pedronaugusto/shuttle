@@ -293,7 +293,8 @@ test "Windows: a context's stack bounds are its own while it runs, and it grows 
             return r;
         }
     };
-    var stack = try Stack.init(.{ .size = .fromRaw(1024 * 1024) });
+    // A guard of many pages, none of which is stack to grow into.
+    var stack = try Stack.init(.{ .size = .fromRaw(1024 * 1024), .guard = .fromRaw(64 * 1024) });
     const committed = stack.limit;
     Probe.task = try Context.init(&stack, ?Context.Nothing, Context.Nothing, Probe.run, null);
     const outer = teb.get();
@@ -301,7 +302,7 @@ test "Windows: a context's stack bounds are its own while it runs, and it grows 
     // Back on the thread's own stack, with its own bounds.
     try std.testing.expectEqual(outer, teb.get());
     try std.testing.expectEqual(stack.end, Probe.bounds.base);
-    try std.testing.expectEqual(stack.base, Probe.bounds.deallocation);
+    try std.testing.expectEqual(stack.bottom - std.heap.pageSize(), Probe.bounds.deallocation);
     // 800 KiB deep, where two pages were committed: grown, and the
     // context's committed limit followed it down.
     try std.testing.expect(Probe.reached < committed - 512 * 1024);

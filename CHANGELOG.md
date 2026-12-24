@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On Windows a stack with a guard larger than a page overflows at the end of its usable bytes, as elsewhere: the system grew it through the guard's pages too, down to the last, and a panic of the code there was not handed over.
 - On Windows a stack the system refused to commit more of keeps the guard page it grows through: one given back to its pool and handed out again grows as before, where its code faulted at its first page past the committed ones.
 
 - `Pool.init` with no classes makes an empty pool: it counts no stacks and its `take` returns null.

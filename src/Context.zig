@@ -17,6 +17,7 @@ const Context = @This();
 
 const builtin = @import("builtin");
 const std = @import("std");
+const memory = @import("memory.zig");
 const native = @import("arch.zig").native;
 const Stack = @import("Stack.zig");
 const sanitizer = @import("sanitizer.zig");
@@ -157,7 +158,9 @@ pub fn init(stack: *Stack, comptime Arg: type, comptime Message: type, entry: En
     const registers = native.initial(top, @intFromPtr(entry), @intFromPtr(arg), @intFromPtr(&native.trampoline), stack.shadow); // safe: addresses, laid in the first frame and read back as functions and an argument
     return .{
         .registers = registers,
-        .bounds = if (is_windows) .{ .base = stack.end, .limit = stack.limit, .deallocation = stack.base } else {},
+        // The system grows a stack to the page above the lowest it is told of,
+        // which it never commits: the topmost page of the guard, however large that is.
+        .bounds = if (is_windows) .{ .base = stack.end, .limit = stack.limit, .deallocation = stack.bottom - memory.pageSize() } else {},
         .fiber = sanitizer.create(),
         .carries = kindOf(Message),
     };

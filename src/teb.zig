@@ -16,7 +16,9 @@ pub const Bounds = extern struct {
     base: usize,
     /// The lowest committed byte (`StackLimit`).
     limit: usize,
-    /// The lowest reserved byte (`DeallocationStack`).
+    /// The lowest page of the stack (`DeallocationStack`): the system never
+    /// commits it, and raises a stack overflow once the stack has grown down
+    /// to the page above.
     deallocation: usize,
 };
 

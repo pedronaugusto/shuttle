@@ -129,10 +129,12 @@ in place. On Windows the top pages are committed, with a guard page below them;
 the system commits further pages as the stack grows, because the switch keeps
 the thread information block's bounds on the running stack; the guard below
 the stack is never committed, and reaching it raises the system's stack
-overflow. `Stack.reach` commits what the thread making a context writes there,
-since the system grows a stack only for the thread running on it. It makes the
-new guard page before it takes the old one away, so a commit the system
-refuses (`error.SystemResources`) leaves a stack that still grows.
+overflow. The system takes the lowest page of those bounds for the one it
+never commits, so they end one page below the usable bytes, whatever the
+guard's size. `Stack.reach` commits what the thread making a context writes
+there, since the system grows a stack only for the thread running on it. It
+makes the new guard page before it takes the old one away, so a commit the
+system refuses (`error.SystemResources`) leaves a stack that still grows.
 
 Zig emits no stack probes on aarch64, nor on x86_64 in ReleaseFast: a frame
 larger than the guard can step over it. `Options.guard` makes it larger.

@@ -37,6 +37,7 @@ const fatal = [_]Case{
     .{ .name = "nested", .run = nestedUncaught, .says = &.{ "shuttle: a coroutine panicked: deep", "the coroutine that ran it panicked with it:", "the code that ran it panicked with it:" } },
     .{ .name = "overflow-coroutine", .run = overflowCoroutine, .says = &.{"shuttle: stack overflow in a coroutine"} },
     .{ .name = "overflow-context", .run = overflowContext, .says = &.{"shuttle: stack overflow"} },
+    .{ .name = "overflow-guarded", .run = overflowGuarded, .says = &.{"shuttle: stack overflow in a coroutine"} },
     .{ .name = "overflow-pooled", .run = overflowPooled, .says = &.{"shuttle: stack overflow in a coroutine"} },
 };
 
@@ -219,6 +220,29 @@ fn overflowing(y: *Gen.Yielder, depth: u64) error{Canceled}!void {
 
 fn overflowCoroutine() void {
     var g = Gen.init(newStack(), overflowing, .{@as(u64, 1 << 20)}) catch @panic("no stack");
+    _ = g.next() catch unreachable; // unreachable: the body fails only when canceled
+}
+
+/// Recurses, a kilobyte of locals a frame, until a frame lies below `low`,
+/// which it has then written to.
+noinline fn descendBelow(low: usize) u64 {
+    var block: [1024]u8 = undefined;
+    @memset(@as(*volatile [1024]u8, &block), 0x5a);
+    if (@intFromPtr(&block) < low) return block[17]; // safe: an address, compared with the stack's bottom
+    const r = descendBelow(low);
+    std.mem.doNotOptimizeAway(&block);
+    return r +% block[18];
+}
+
+fn descending(y: *Gen.Yielder, low: usize) error{Canceled}!void {
+    try y.yield(@truncate(descendBelow(low)));
+}
+
+/// On a stack whose guard is as large as the stack: the first frame below
+/// the stack's bytes overflows, however much guard is left below it.
+fn overflowGuarded() void {
+    const stack = shuttle.Stack.init(.{ .size = .fromRaw(64 * 1024), .guard = .fromRaw(64 * 1024) }) catch @panic("no stack");
+    var g = Gen.init(stack, descending, .{stack.bottom}) catch @panic("no stack");
     _ = g.next() catch unreachable; // unreachable: the body fails only when canceled
 }
 
