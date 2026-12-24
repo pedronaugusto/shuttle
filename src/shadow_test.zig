@@ -80,7 +80,7 @@ noinline fn depth(n: u32) u64 {
 }
 
 /// A task of `rounds` rounds on `stack`, run to its end.
-fn runOn(stack: *Stack, rounds: u32, run: *Run) error{StackTooSmall}!void {
+fn runOn(stack: *Stack, rounds: u32, run: *Run) Stack.ReachError!void {
     var driver: Context = .{};
     var task: Task = .{ .driver = &driver, .self = undefined, .rounds = rounds, .run = run };
     task.self = try Context.init(stack, *Task, Context.Nothing, Task.entry, &task);

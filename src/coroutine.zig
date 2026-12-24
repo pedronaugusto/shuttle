@@ -140,7 +140,7 @@ pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: ty
             }
         };
 
-        pub const InitError = error{StackTooSmall};
+        pub const InitError = Stack.ReachError;
 
         /// A coroutine that runs `body(yielder, input, args...)` on
         /// `stack` from its first `next`. Its state and `args` take the top

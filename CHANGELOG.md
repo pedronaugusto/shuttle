@@ -6,7 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Breaking
+
+- `Stack.reach`, `Stack.carve`, `Stack.carveBytes`, `Context.init`, `handoff.init`, `Coroutine(...).init` and `Generator(...).init` return `Stack.ReachError`, which has `error.SystemResources` beside `error.StackTooSmall`: on Windows the system may refuse to commit the bytes, which read as a stack too small. A `switch` over the error names both.
+
 ### Fixed
+
+- On Windows a stack the system refused to commit more of keeps the guard page it grows through: one given back to its pool and handed out again grows as before, where its code faulted at its first page past the committed ones.
 
 - `Pool.init` with no classes makes an empty pool: it counts no stacks and its `take` returns null.
 - On x86_64 a switch between a thread's own context and another with the same MXCSR and x87 control word leaves both registers unwritten: a thread's own context starts zeroed, the padding compared with them included.

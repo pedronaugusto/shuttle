@@ -152,26 +152,44 @@ pub fn prepare(s: *Stack, commit: usize, guard: Guard) error{SystemResources}!vo
     s.limit = low;
 }
 
+pub const ReachError = error{
+    /// The stack has not the bytes asked for: a larger one may.
+    StackTooSmall,
+    /// Windows: the system refused to commit them. The stack is as it was
+    /// and may be used, or asked again.
+    SystemResources,
+};
+
 /// Makes the stack usable down to `low` before code other than its own
 /// writes there: on Windows the system grows a stack only for the thread
 /// running on it, so a context's first frame and anything carved above it,
 /// written by the thread making the context, are committed here.
-pub fn reach(s: *Stack, low: usize) error{StackTooSmall}!void {
+pub fn reach(s: *Stack, low: usize) ReachError!void {
     if (low < s.bottom) return error.StackTooSmall;
     if (!is_windows) return;
     const page = memory.pageSize();
     const want = std.mem.alignBackward(usize, low, page);
     if (want >= s.limit) return;
     if (want - page < s.bottom) return error.StackTooSmall;
-    memory.commit(memory.pages(want, s.limit), false) catch return error.StackTooSmall;
-    memory.commit(memory.pages(want - page, want), true) catch return error.StackTooSmall;
+    try s.grow(want, memory.commit);
+}
+
+/// Windows: moves the committed top down to `want`, a page boundary below
+/// `limit` with a page of the stack left below it, through `commit`
+/// (`memory.commit`). The new guard page is made first, and the old one goes
+/// only in the commit that makes everything above the new one usable: a
+/// refusal of either leaves the page below `limit` a guard page, which the
+/// stack grows through.
+fn grow(s: *Stack, want: usize, comptime commit: fn (range: memory.Pages, as_guard: bool) memory.Error!void) memory.Error!void {
+    try commit(memory.pages(want - memory.pageSize(), want), true);
+    try commit(memory.pages(want, s.limit), false);
     s.limit = want;
 }
 
 /// Takes a `T` from the top of the stack, for what lives as long as the
 /// code on it: a coroutine's state and its arguments. The stack below is
 /// what is left to run on.
-pub fn carve(s: *Stack, comptime T: type) error{StackTooSmall}!*T {
+pub fn carve(s: *Stack, comptime T: type) ReachError!*T {
     const bytes = try s.carveBytes(@sizeOf(T), .of(T));
     return @ptrCast(@alignCast(bytes));
 }
@@ -180,7 +198,7 @@ pub fn carve(s: *Stack, comptime T: type) error{StackTooSmall}!*T {
 /// `carve` does for a size and an alignment known only at run time, as a
 /// runtime's task context and result are. The alignment is at least 16, the
 /// stack's own, so the stack below stays aligned for a call.
-pub fn carveBytes(s: *Stack, len: usize, alignment: std.mem.Alignment) error{StackTooSmall}![*]u8 {
+pub fn carveBytes(s: *Stack, len: usize, alignment: std.mem.Alignment) ReachError![*]u8 {
     if (len > s.top - s.bottom) return error.StackTooSmall;
     const at = std.mem.alignBackward(usize, s.top - len, @max(alignment.toByteUnits(), 16));
     if (at < s.bottom) return error.StackTooSmall;
@@ -234,4 +252,45 @@ pub fn register(s: *Stack) void {
 pub fn unregister(s: *Stack) void {
     if (s.valgrind != 0) std.valgrind.stackDeregister(s.valgrind);
     s.valgrind = 0;
+}
+
+test "a stack the system refuses to commit more of keeps the guard page it grows through" {
+    if (!@import("arch.zig").supported) return error.SkipZigTest;
+    // Windows' growth over eight pages that are only counted, so it is checked on every system.
+    const Fake = struct {
+        const State = enum { reserved, guard, usable };
+        var states: [8]State = undefined;
+        var base: usize = 0;
+        var calls: usize = 0;
+        /// Which call the system refuses, counted from one; none when zero.
+        var refused: usize = 0;
+
+        fn commit(range: memory.Pages, as_guard: bool) memory.Error!void {
+            calls += 1;
+            if (calls == refused) return error.SystemResources;
+            const first = (@intFromPtr(range.ptr) - base) / memory.pageSize();
+            @memset(states[first..][0 .. range.len / memory.pageSize()], if (as_guard) .guard else .usable);
+        }
+    };
+    const page = memory.pageSize();
+    Fake.base = 64 * page; // an address no byte of which is touched
+    for (0..3) |refused| {
+        // The guard below the stack, then two pages committed at the top and a guard page below them.
+        Fake.states = .{ .reserved, .reserved, .reserved, .reserved, .reserved, .guard, .usable, .usable };
+        Fake.calls = 0;
+        Fake.refused = refused;
+        var s: Stack = .{ .base = Fake.base, .bottom = Fake.base + page, .top = Fake.base + 8 * page, .end = Fake.base + 8 * page, .limit = Fake.base + 6 * page };
+        const want = Fake.base + 3 * page;
+        if (refused == 0) {
+            try s.grow(want, Fake.commit);
+            try std.testing.expectEqual(want, s.limit);
+        } else {
+            try std.testing.expectError(error.SystemResources, s.grow(want, Fake.commit));
+            try std.testing.expectEqual(Fake.base + 6 * page, s.limit);
+        }
+        const committed = (s.limit - Fake.base) / page;
+        try std.testing.expectEqual(Fake.State.guard, Fake.states[committed - 1]);
+        for (Fake.states[committed..]) |state| try std.testing.expectEqual(Fake.State.usable, state);
+        try std.testing.expectEqual(Fake.State.reserved, Fake.states[0]);
+    }
 }

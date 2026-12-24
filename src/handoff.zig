@@ -52,7 +52,7 @@ fn finish(message: ?*Note) void {
 /// started it, then runs `body(arg)`, which never returns. A body that is
 /// done switches away for good, typically with an `after` that ends it.
 /// `Arg` is a pointer, or an optional one.
-pub fn init(stack: *Stack, comptime Arg: type, comptime body: fn (arg: Arg) noreturn, arg: Arg) error{StackTooSmall}!Context {
+pub fn init(stack: *Stack, comptime Arg: type, comptime body: fn (arg: Arg) noreturn, arg: Arg) Stack.ReachError!Context {
     const entry = struct {
         fn start(a: Arg, message: ?*Note) callconv(.c) noreturn {
             finish(message);

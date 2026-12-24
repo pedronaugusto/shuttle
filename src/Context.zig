@@ -147,7 +147,7 @@ pub const headroom = 64;
 /// `deinit`: nothing else may run on it. On a thread with a shadow stack
 /// (`native.shadow_stacks`) the stack must have been made on one too, and
 /// so has a shadow stack of its own for the context's calls.
-pub fn init(stack: *Stack, comptime Arg: type, comptime Message: type, entry: Entry(Arg, Message), arg: Arg) error{StackTooSmall}!Context {
+pub fn init(stack: *Stack, comptime Arg: type, comptime Message: type, entry: Entry(Arg, Message), arg: Arg) Stack.ReachError!Context {
     const top = stack.top - headroom;
     try stack.reach(top - native.first_frame);
     // glint-ignore: P007 -- design: the headroom inside the stack, committed by `reach`; a stack's layout is address arithmetic over its reservation
