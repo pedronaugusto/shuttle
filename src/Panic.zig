@@ -39,19 +39,23 @@ pub fn returnAddresses(p: *const Panic) []const usize {
 }
 
 /// Panics here with `p`: through the program's panic handler, so a
-/// coroutine running this code hands it on.
-pub fn raise(p: *const Panic) noreturn {
+/// coroutine running this code hands it on. Not inlined: the code raising it
+/// has just switched back from the coroutine, perhaps on another thread than
+/// it left, where an address of `raising` computed before the switch is the
+/// old thread's.
+pub noinline fn raise(p: *const Panic) noreturn {
     raising = p;
     @panic(p.message());
 }
 
 /// The panic a coroutine's code is raising on this thread, between
-/// `raise` and the handler.
+/// `raise` and the handler. Only functions that are not inlined name it.
 threadlocal var raising: ?*const Panic = null;
 
 /// Takes the panic being raised on this thread, if the panic now handled
-/// is `raise`'s.
-pub fn takeRaising() ?*const Panic {
+/// is `raise`'s. Not inlined, as `raise`: a panicking coroutine may have
+/// moved threads since its code last read a thread-local.
+pub noinline fn takeRaising() ?*const Panic {
     const p = raising;
     raising = null;
     return p;

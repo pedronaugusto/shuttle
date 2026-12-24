@@ -55,7 +55,8 @@ pub fn main(init: std.process.Init) !void {
     try caught();
     try nestedCaught();
     try safetyCaught();
-    try movedCaught();
+    try movedCaught(movedBoom, false);
+    try movedCaught(movedMiddle, true);
     const self = try std.process.executablePathAlloc(init.io, arena);
     for (fatal) |case| try expectDeath(init.io, arena, self, case);
 }
@@ -142,6 +143,19 @@ fn movedBoom(_: *Gen.Yielder) error{Canceled}!void {
     std.debug.panic("moved", .{});
 }
 
+/// The running thread's own count of what it ran: its address is computed
+/// before the switch into the coroutine, and is another thread's after it.
+threadlocal var ran: usize = 0;
+
+/// Runs a coroutine that moves threads and panics, and so raises its panic on
+/// a thread it did not start on.
+fn movedMiddle(y: *Gen.Yielder) error{Canceled}!void {
+    var inner = Gen.init(newStack(), movedBoom, .{}) catch @panic("no stack");
+    ran += 1;
+    // Not ended: a panic leaves this frame without running it.
+    while (inner.next() catch unreachable) |v| try y.yield(v); // unreachable: the inner body fails only when canceled
+}
+
 var task_context: shuttle.Context = undefined;
 var task_end: shuttle.Context = .{};
 
@@ -159,8 +173,14 @@ fn resumeParked() void {
     _ = shuttle.switchTo(&own, &parked, shuttle.Context.Nothing, null);
 }
 
-fn movedCaught() !void {
-    var g = try Gen.init(newStack(), movedBoom, .{});
+/// `body` moves threads and panics there; `ran_another` when the panic is one
+/// it was handed by a coroutine it ran.
+fn movedCaught(comptime body: fn (*Gen.Yielder) error{Canceled}!void, ran_another: bool) !void {
+    moved_outcome = .none;
+    parked = .{};
+    task_end = .{};
+    ran = 0;
+    var g = try Gen.init(newStack(), body, .{});
     defer end(&g);
     var moved_stack = newStack();
     defer moved_stack.deinit();
@@ -176,6 +196,8 @@ fn movedCaught() !void {
     if (moved_outcome != .panicked) return error.NoPanic;
     const p = g.co.panicked() orelse return error.NoPanic;
     if (!std.mem.eql(u8, p.message(), "moved")) return error.WrongMessage;
+    // The cause is found on the thread the panic was raised on.
+    if (ran_another != (p.cause != null)) return error.WrongCause;
     task_context.deinit(&moved_stack);
 }
 

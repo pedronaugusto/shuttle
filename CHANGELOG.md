@@ -14,10 +14,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - On Windows a stack with a guard larger than a page overflows at the end of its usable bytes, as elsewhere: the system grew it through the guard's pages too, down to the last, and a panic of the code there was not handed over.
 - On Windows a stack the system refused to commit more of keeps the guard page it grows through: one given back to its pool and handed out again grows as before, where its code faulted at its first page past the committed ones.
-
 - `Pool.init` with no classes makes an empty pool: it counts no stacks and its `take` returns null.
 - On x86_64 a switch between a thread's own context and another with the same MXCSR and x87 control word leaves both registers unwritten: a thread's own context starts zeroed, the padding compared with them included.
 - `Context.trace` and `traceFrom` start at the frame they name however short the buffer, and leave the frames below it out. From an address no frame returns to, `traceFrom` starts at the innermost frame on Windows x64 too.
+- A panic handed on by a coroutine that moved threads keeps its cause in optimized builds: the thread it is raised on is read after the switch, never before it.
 
 ## [0.6.1] - 2026-12-20
 
