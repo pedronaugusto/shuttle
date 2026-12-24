@@ -288,8 +288,9 @@ run, canceled and replaced in any order) on every run, and under `bay
 properties --fuzz` they search further. The fault program installs shuttle's
 handlers and checks, in child processes, that a coroutine's panic reaches the
 code that ran it (caught, and through a coroutine that ran it in turn), that
-a stack overflow is stopped by the guard and named, and that a pool refuses a
-stack or a number that is not its own.
+a stack overflow is stopped by the guard and named, and that a stack no pool
+made, a number past a pool's count and a switch back to a coroutine that
+returned are panics in every mode.
 
 `bay bench` times a switch and a handoff each way, a coroutine's `next` and
 `yield`, a generator's value, and making a context on a stack of its own and

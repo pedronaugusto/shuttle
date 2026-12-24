@@ -41,6 +41,7 @@ const fatal = [_]Case{
     .{ .name = "overflow-pooled", .run = overflowPooled, .says = &.{"shuttle: stack overflow in a coroutine"} },
     .{ .name = "give-own-stack", .run = giveOwnStack, .says = &.{"panic: the stack is one a pool handed out"} },
     .{ .name = "number-past-count", .run = numberPastCount, .says = &.{"panic: a stack's number is below its pool's count"} },
+    .{ .name = "resume-returned", .run = resumeReturned, .says = &.{"panic: nothing switches back to a returned coroutine"} },
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -310,6 +311,20 @@ fn giveOwnStack() void {
 fn numberPastCount() void {
     var pool = newPool();
     _ = pool.stackOf(pool.count());
+}
+
+const Once = shuttle.Coroutine(void, void, void);
+
+fn once(_: *Once.Yielder, _: void) void {}
+
+/// The context of a coroutine that returned, switched to again: stopped in
+/// every mode. Its stack has the room std's trace of the panic takes.
+fn resumeReturned() void {
+    const stack = shuttle.Stack.init(.{ .size = .fromRaw(1024 * 1024) }) catch @panic("no stack");
+    const co = Once.init(stack, once, .{}) catch @panic("no stack");
+    _ = co.next({});
+    var own: shuttle.Context = .{};
+    _ = shuttle.switchTo(&own, &co.core.context, shuttle.Context.Nothing, null);
 }
 
 // The children.
