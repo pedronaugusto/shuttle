@@ -12,6 +12,11 @@
 //! and the values the compiler kept in `xmm` registers did not survive a
 //! switch (std's `Io.fiber.contextSwitch` names only `zmm`).
 //!
+//! `std.lang.assembly.Clobbers` has no name for two classes a call does not
+//! keep either: AVX-512's mask registers, which the switch gives as outputs
+//! (`mask_registers`), and APX's r16 to r31, for which it is called and not
+//! inlined (`extended_general`).
+//!
 //! Where a switch jumps, to the resume address or a new context's
 //! trampoline, an `endbr64` marks the target as one an indirect jump may
 //! reach: CET's indirect branch tracking refuses any other. It is a no-op
@@ -129,17 +134,87 @@ pub fn control() Control {
     return c;
 }
 
+/// Whether the code here may keep values in AVX-512's mask registers, k0 to
+/// k7: with the feature, and with LLVM, as Zig's own backend uses none. The
+/// other context overwrites them, and no clobber can say so, so the switch
+/// has them as outputs nothing reads: the compiler then holds no value there
+/// across it, and a switch with none live costs nothing more.
+pub const mask_registers = builtin.zig_backend == .stage2_llvm and builtin.target.cpu.has(.x86, .avx512f);
+
+/// Whether the code here may keep values in APX's r16 to r31, which no
+/// clobber names. They are more than an assembly statement has outputs for,
+/// so there the switch is a function call, which keeps none of them.
+const extended_general = builtin.zig_backend == .stage2_llvm and builtin.target.cpu.has(.x86, .egpr);
+
 /// Saves the running context into `t.from`, loads `t.to` and runs it.
 /// Returns the transfer that resumed this context later. The transfer's
 /// address goes in the register a new context's entry takes its second
 /// argument in (rsi, or rdx on Windows), so the trampoline need not move it.
 pub inline fn swap(t: *const Transfer) *const Transfer {
+    return if (extended_general) swapCalled(t) else swapHere(t);
+}
+
+/// The switch as a call. On Windows, whose convention may have a call keep r30
+/// and r31, they are outputs, so this function saves them where it does. The
+/// mask registers a call never keeps.
+noinline fn swapCalled(t: *const Transfer) *const Transfer {
+    if (!is_windows) return swapHere(t);
+    var r30: u64 = undefined;
+    var r31: u64 = undefined;
+    return asm volatile (body("rdx")
+        : [received] "={rdx}" (-> *const Transfer),
+          [r30] "={r30}" (r30),
+          [r31] "={r31}" (r31),
+        : [sent] "0" (t),
+        : clobbers(.rdx));
+}
+
+inline fn swapHere(t: *const Transfer) *const Transfer {
+    if (mask_registers) return swapWithMasks(t);
     if (is_windows) return asm volatile (body("rdx")
         : [received] "={rdx}" (-> *const Transfer),
         : [sent] "0" (t),
         : clobbers(.rdx));
     return asm volatile (body("rsi")
         : [received] "={rsi}" (-> *const Transfer),
+        : [sent] "0" (t),
+        : clobbers(.rsi));
+}
+
+/// `swapHere`, where a value may be in a mask register. Sixteen bits are the
+/// registers' width without AVX-512BW, and an output of them is the whole
+/// register to the compiler, whatever a wider one held.
+inline fn swapWithMasks(t: *const Transfer) *const Transfer {
+    var k0: u16 = undefined;
+    var k1: u16 = undefined;
+    var k2: u16 = undefined;
+    var k3: u16 = undefined;
+    var k4: u16 = undefined;
+    var k5: u16 = undefined;
+    var k6: u16 = undefined;
+    var k7: u16 = undefined;
+    if (is_windows) return asm volatile (body("rdx")
+        : [received] "={rdx}" (-> *const Transfer),
+          [k0] "={k0}" (k0),
+          [k1] "={k1}" (k1),
+          [k2] "={k2}" (k2),
+          [k3] "={k3}" (k3),
+          [k4] "={k4}" (k4),
+          [k5] "={k5}" (k5),
+          [k6] "={k6}" (k6),
+          [k7] "={k7}" (k7),
+        : [sent] "0" (t),
+        : clobbers(.rdx));
+    return asm volatile (body("rsi")
+        : [received] "={rsi}" (-> *const Transfer),
+          [k0] "={k0}" (k0),
+          [k1] "={k1}" (k1),
+          [k2] "={k2}" (k2),
+          [k3] "={k3}" (k3),
+          [k4] "={k4}" (k4),
+          [k5] "={k5}" (k5),
+          [k6] "={k6}" (k6),
+          [k7] "={k7}" (k7),
         : [sent] "0" (t),
         : clobbers(.rsi));
 }

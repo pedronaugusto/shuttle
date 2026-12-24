@@ -18,6 +18,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - On x86_64 a switch between a thread's own context and another with the same MXCSR and x87 control word leaves both registers unwritten: a thread's own context starts zeroed, the padding compared with them included.
 - `Context.trace` and `traceFrom` start at the frame they name however short the buffer, and leave the frames below it out. From an address no frame returns to, `traceFrom` starts at the innermost frame on Windows x64 too.
 - A panic handed on by a coroutine that moved threads keeps its cause in optimized builds: the thread it is raised on is read after the switch, never before it.
+- A switch tells the compiler that AVX-512's mask registers (k0 to k7) and APX's r16 to r31 do not survive it, in a build for a CPU that has them: a comparison's mask held across a switch could come back as the other context's. With APX the switch is a function call, not inlined.
 
 ## [0.6.1] - 2026-12-20
 

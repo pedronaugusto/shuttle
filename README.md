@@ -184,7 +184,8 @@ clobbered, so the compiler keeps what it needs across the switch the way it
 does across a call: it saves only what is live there. A clobber counts only
 by a name the compiler takes for the register on that CPU: the vector
 registers are named `xmm`, `ymm` and `zmm`, since `zmm` alone means nothing
-without AVX-512, and the aarch64 link register is kept by the assembly itself,
+without AVX-512, whose mask registers have no such name and are the switch's
+outputs instead, and the aarch64 link register is kept by the assembly itself,
 not left to a clobber. On Windows a switch also moves the thread information
 block's stack bounds to the stack it runs next, so the system grows that stack
 through its guard page, raises its own stack overflow there, and walks it.

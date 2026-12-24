@@ -50,9 +50,14 @@ dropped, and values in `xmm` registers did not survive a switch (on Windows,
 `xmm6`–`xmm15`, which a call keeps, were left to the next context). The
 aarch64 link register is kept by the assembly: LLVM takes its clobber only as
 `lr`, drops `x30`, and optimized code once kept a pointer in x30 across a
-switch. x18 is named only where LLVM allocates it. An input register is never
+switch. Two classes have no name in Zig's clobbers at all. AVX-512's mask
+registers, k0 to k7, are outputs of the switch that nothing reads, which tells
+the compiler the same. APX's r16 to r31 are more than a statement may have
+outputs, so a build with them calls the switch: a call keeps none of them, but
+on Windows perhaps r30 and r31, which the called function has as outputs and so
+saves where a call keeps them. x18 is named only where LLVM allocates it. An input register is never
 also named as a clobber: LLVM then dropped the move into it in optimized
-builds. The transfer register is the switch's one output, tied to its input.
+builds. The transfer register is an output of the switch, tied to its input.
 
 The floating-point control state is callee-saved under System V and Windows
 (MXCSR's control bits and the x87 control word) and belongs to the thread

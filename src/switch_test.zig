@@ -15,6 +15,8 @@ const Context = @import("Context.zig");
 const Stack = @import("Stack.zig");
 const native = @import("arch.zig").native;
 const aarch64 = @import("arch.zig").aarch64;
+const x86_64 = @import("arch.zig").x86_64;
+const teb = @import("teb.zig");
 const supported = @import("arch.zig").supported;
 
 const is_windows = builtin.target.os.tag == .windows;
@@ -46,6 +48,7 @@ const Scrambler = struct {
     fn run(_: ?Context.Nothing, _: ?Context.Nothing) callconv(.c) noreturn {
         while (true) {
             sink = scramble(&own);
+            if (arch == .x86_64) scrambleMasks();
             _ = Context.switchTo(&task, &driver, Context.Nothing, null);
             found = native.control();
         }
@@ -133,6 +136,37 @@ inline fn scrambleX86(control: *const native.Control) usize {
         : [r] "={rax}" (-> usize),
         : [c] "0" (control),
         : .{ .rbx = true, .rcx = true, .rdx = true, .rsi = true, .rdi = true, .r8 = true, .r9 = true, .r10 = true, .r11 = true, .r12 = true, .r13 = true, .r14 = true, .r15 = true, .xmm0 = true, .xmm1 = true, .xmm2 = true, .xmm3 = true, .xmm4 = true, .xmm5 = true, .xmm6 = true, .xmm7 = true, .xmm8 = true, .xmm9 = true, .xmm10 = true, .xmm11 = true, .xmm12 = true, .xmm13 = true, .xmm14 = true, .xmm15 = true, .mxcsr = true, .fpcr = true, .rflags = true, .memory = true });
+}
+
+/// Overwrites AVX-512's mask registers, where the compiler may use them.
+inline fn scrambleMasks() void {
+    if (!x86_64.mask_registers) return;
+    var k0: u16 = undefined;
+    var k1: u16 = undefined;
+    var k2: u16 = undefined;
+    var k3: u16 = undefined;
+    var k4: u16 = undefined;
+    var k5: u16 = undefined;
+    var k6: u16 = undefined;
+    var k7: u16 = undefined;
+    asm volatile (
+        \\ kxnorw %%k0, %%k0, %%k0
+        \\ kxnorw %%k1, %%k1, %%k1
+        \\ kxnorw %%k2, %%k2, %%k2
+        \\ kxnorw %%k3, %%k3, %%k3
+        \\ kxnorw %%k4, %%k4, %%k4
+        \\ kxnorw %%k5, %%k5, %%k5
+        \\ kxnorw %%k6, %%k6, %%k6
+        \\ kxnorw %%k7, %%k7, %%k7
+        : [k0] "={k0}" (k0),
+          [k1] "={k1}" (k1),
+          [k2] "={k2}" (k2),
+          [k3] "={k3}" (k3),
+          [k4] "={k4}" (k4),
+          [k5] "={k5}" (k5),
+          [k6] "={k6}" (k6),
+          [k7] "={k7}" (k7),
+    );
 }
 
 inline fn scrambleAarch64(control: *const native.Control) usize {
@@ -711,6 +745,34 @@ test "values the switching code keeps in vector registers survive a context that
     inline for (0..12) |i| {
         const square: f32 = @floatFromInt((i + 1) * (i + 1));
         try std.testing.expectEqual(@as(V, @splat(square)), kept[i]);
+    }
+}
+
+test "x86_64: values the switching code keeps in AVX-512's mask registers survive a context that overwrites them" {
+    if (arch != .x86_64 or !x86_64.mask_registers) return error.SkipZigTest;
+    // ThreadSanitizer has to be told of a switch, and this one is the assembly's alone.
+    if (builtin.sanitize_thread) return error.SkipZigTest;
+    try Scrambler.start();
+    defer Scrambler.finish();
+    const V = @Vector(16, u32);
+    var input: [6]V = undefined;
+    for (&input, 0..) |*v, i| {
+        const lanes: [16]u32 = @splat(@intCast(i));
+        v.* = @as(V, lanes) + std.simd.iota(u32, 16);
+    }
+    std.mem.doNotOptimizeAway(&input);
+    // The switch's own assembly: `switchTo` makes a call just before it, which the compiler
+    // spills a mask around.
+    const t: native.Transfer = if (is_windows)
+        .{ .from = &Scrambler.driver.registers, .to = &Scrambler.task.registers, .message = null, .bounds = teb.exchange(&Scrambler.driver.bounds, &Scrambler.task.bounds) }
+    else
+        .{ .from = &Scrambler.driver.registers, .to = &Scrambler.task.registers, .message = null };
+    var above: [6]@Vector(16, bool) = undefined;
+    inline for (0..6) |i| above[i] = input[i] > @as(V, @splat(8));
+    _ = native.swap(&t);
+    inline for (0..6) |i| {
+        const kept: [16]u32 = @select(u32, above[i], @as(V, @splat(1)), @as(V, @splat(0)));
+        for (kept, 0..) |one, lane| try std.testing.expectEqual(@as(u32, @intFromBool(lane + i > 8)), one);
     }
 }
 
