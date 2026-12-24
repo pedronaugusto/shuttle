@@ -117,7 +117,9 @@ pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: ty
         /// What the body is handed.
         yielder: Yielder,
 
-        const Value = union { input: Input, yielded: Yield, returned: Return };
+        /// Tagged in every build: with types of no size a bare union has one
+        /// possible value, which the compiler takes `input` to be for good.
+        const Value = union(enum) { input: Input, yielded: Yield, returned: Return };
 
         pub const Result = union(enum) { yielded: Yield, returned: Return };
 
