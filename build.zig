@@ -75,7 +75,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
-        // The release tier fuzzes the properties and runs the suite under
+        // CI's nightly run fuzzes the properties and runs the suite under
         // ThreadSanitizer, where a switch it was not told of shows.
         .hardened = .{ .fuzz_step = "properties", .tsan_step = "unit" },
         // `bay bench` times them in ReleaseFast, by hand; never timed in CI,

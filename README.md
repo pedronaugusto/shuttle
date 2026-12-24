@@ -84,8 +84,8 @@ fn generator() !void {
 
 Contexts are the layer beneath, for a scheduler of its own: any context
 switches to any suspended one, with a message each way. A thread's own
-context is `.{}`. A context is what a switch saves, 40 bytes on aarch64 and
-32 on x86_64; the stack it runs on stays its maker's:
+context is `.{}`. A context is what a switch saves, 56 bytes, and 80 on
+Windows; the stack it runs on stays its maker's:
 
 <!-- BEGIN GENERATED zig build docs -- context -->
 ```zig
@@ -213,7 +213,7 @@ its `try` unwinds it through its defers.
 | `stack.carve(T)`, `stack.carveBytes(len, alignment)`, `stack.discard(keep_from)`, `stack.usable()` | Takes a `T`, or bytes of a size known only at run time, from the top for what lives as long as the stack; gives pages below a point back to the system; the usable bytes, for code that reads or fills a stack nothing runs on |
 | `Pool.init(gpa, .{ .classes, .guard, .commit })`, `pool.deinit()` | Stacks in size classes, their address space reserved at once; each made usable the first time it is handed out |
 | `pool.take(size)`, `pool.give(stack)` | The smallest class that fits and has a stack free, or null, or `error.SystemResources` when the system refused to make a fresh one usable; a stack back. Any thread |
-| `pool.takeExactly(size)`, `pool.number(stack)`, `pool.stackOf(n)`, `pool.count()`, `pool.inUse()`, `pool.reached()` | Only the smallest class that fits; a stack's stable number among all the pool's, and the stack a number names, so a holder keeps only the number; how many it holds; how many are out; how many were ever handed out |
+| `pool.takeExactly(size)`, `pool.number(stack)`, `pool.stackOf(n)`, `pool.count()`, `pool.inUse()`, `pool.reached()`, `pool.sizes(out)` | Only the smallest class that fits; a stack's stable number among all the pool's, and the stack a number names, so a holder keeps only the number; how many it holds; how many are out; how many were ever handed out; each class's usable bytes |
 | `Context.init(&stack, Arg, Message, entry, arg)`, `context.deinit(&stack)` | A context that runs `entry(arg, message)` on `stack` when first switched to, its switches carrying `Message`s (`Context.Nothing` when they carry none), and only them: a switch carrying another panics; ended, its stack free again |
 | `switchTo(from, to, Message, message)` | Saves the running context into `from`, runs `to`, and returns the message of the switch that resumes `from` |
 | `context.trace(&stack, out)`, `context.traceFrom(&stack, first, out)`, `context.stackPointer()` | A context's return addresses to its first frame, running or suspended, from the caller or from a kept call site; where a suspended one's stack ends |
@@ -248,14 +248,14 @@ its `try` unwinds it through its defers.
 
 | | Linux | macOS | Windows | FreeBSD, NetBSD |
 |---|---|---|---|---|
-| x86_64 | tests run | compiled and linked | tests run | compiled |
-| aarch64 | compiled | tests run | compiled and linked | |
-| riscv64 | compiled | | | |
+| x86_64 | tests run | compiled and linked | tests run | FreeBSD: tests run; NetBSD: compiled |
+| aarch64 | tests run | tests run | tests run | |
+| riscv64 | tests run, under QEMU | | | |
 
-CI runs the tests in Debug on every landing, with the switch's tests again in
-ReleaseFast without frame pointers, and in ReleaseSafe and ReleaseFast every
-night, with ThreadSanitizer on x86_64 Linux. aarch64 Linux and riscv64 Linux
-compile in CI and are not run there.
+CI runs the tests on x86_64 Linux, aarch64 macOS and x86_64 Windows in Debug on
+every landing, and every night in the release modes, on the other targets whose
+tests run, and with ThreadSanitizer on x86_64 Linux. `bay test` in Debug or
+ReleaseSafe runs the suite a second time in ReleaseFast without frame pointers.
 
 ## Built with
 
@@ -274,8 +274,9 @@ benchmark once. The switch is proven one register class at a time: the test's
 own assembly holds a pattern in every register a call keeps (general, vector,
 the frame pointer), calls into a switch to a context that overwrites every
 register it can, and reads them back. A third test holds a floating-point
-control state on each side and checks that each gets its own back. Two more
-check the values the compiler itself keeps in registers across a switch.
+control state on each side and checks that each gets its own back. Others
+check the values the compiler itself keeps in registers across a switch, in
+general, vector and, where the CPU has AVX-512, mask registers.
 Removing one class from the clobber list, or the control state from the
 assembly, fails its test.
 
@@ -286,8 +287,9 @@ Properties run random programs against a model (a pool's classes; coroutines
 run, canceled and replaced in any order) on every run, and under `bay
 properties --fuzz` they search further. The fault program installs shuttle's
 handlers and checks, in child processes, that a coroutine's panic reaches the
-code that ran it (caught, and through a coroutine that ran it in turn) and
-that a stack overflow is stopped by the guard and named.
+code that ran it (caught, and through a coroutine that ran it in turn), that
+a stack overflow is stopped by the guard and named, and that a pool refuses a
+stack or a number that is not its own.
 
 `bay bench` times a switch and a handoff each way, a coroutine's `next` and
 `yield`, a generator's value, and making a context on a stack of its own and
