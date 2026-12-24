@@ -39,6 +39,8 @@ const fatal = [_]Case{
     .{ .name = "overflow-context", .run = overflowContext, .says = &.{"shuttle: stack overflow"} },
     .{ .name = "overflow-guarded", .run = overflowGuarded, .says = &.{"shuttle: stack overflow in a coroutine"} },
     .{ .name = "overflow-pooled", .run = overflowPooled, .says = &.{"shuttle: stack overflow in a coroutine"} },
+    .{ .name = "give-own-stack", .run = giveOwnStack, .says = &.{"panic: the stack is one a pool handed out"} },
+    .{ .name = "number-past-count", .run = numberPastCount, .says = &.{"panic: a stack's number is below its pool's count"} },
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -271,7 +273,7 @@ fn overflowGuarded() void {
 /// On a pool's stack with a neighbour below: on Linux 6.13 and later the
 /// guard between them is a guard region inside one mapping.
 fn overflowPooled() void {
-    var pool = shuttle.Pool.init(std.heap.page_allocator, .{ .classes = &.{.{ .size = .fromRaw(64 * 1024), .count = 2 }} }) catch @panic("no pool");
+    var pool = newPool();
     _ = (pool.take(.fromRaw(64 * 1024)) catch @panic("no stack")) orelse @panic("no stack");
     const upper = (pool.take(.fromRaw(64 * 1024)) catch @panic("no stack")) orelse @panic("no stack");
     var g = Gen.init(upper, overflowing, .{@as(u64, 1 << 20)}) catch @panic("no stack");
@@ -292,6 +294,22 @@ fn overflowContext() void {
     task_stack = newStack();
     task = shuttle.Context.init(&task_stack, ?shuttle.Context.Nothing, shuttle.Context.Nothing, overflowEntry, null) catch @panic("no stack");
     _ = shuttle.switchTo(&driver, &task, shuttle.Context.Nothing, null);
+}
+
+fn newPool() shuttle.Pool {
+    return shuttle.Pool.init(std.heap.page_allocator, .{ .classes = &.{.{ .size = .fromRaw(64 * 1024), .count = 2 }} }) catch @panic("no pool");
+}
+
+/// A stack of its own, given to a pool: refused in every mode.
+fn giveOwnStack() void {
+    var pool = newPool();
+    pool.give(newStack());
+}
+
+/// The first number the pool has no stack for: refused in every mode.
+fn numberPastCount() void {
+    var pool = newPool();
+    _ = pool.stackOf(pool.count());
 }
 
 // The children.

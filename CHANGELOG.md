@@ -19,6 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Context.trace` and `traceFrom` start at the frame they name however short the buffer, and leave the frames below it out. From an address no frame returns to, `traceFrom` starts at the innermost frame on Windows x64 too.
 - A panic handed on by a coroutine that moved threads keeps its cause in optimized builds: the thread it is raised on is read after the switch, never before it.
 - A switch tells the compiler that AVX-512's mask registers (k0 to k7) and APX's r16 to r31 do not survive it, in a build for a CPU that has them: a comparison's mask held across a switch could come back as the other context's. With APX the switch is a function call, not inlined.
+- `Pool.give` and `Pool.number` of a stack made by `Stack.init`, `Pool.stackOf` of a number the pool has no stack for, and a switch back to a coroutine that returned or panicked are panics in every build, where ReleaseFast ran on with whatever memory held.
 
 ## [0.6.1] - 2026-12-20
 

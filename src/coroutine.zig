@@ -58,7 +58,7 @@ pub const Core = struct {
 
     /// Runs the coroutine until it yields, returns or panics.
     fn enter(c: *Core) error{Panicked}!void {
-        _ = c.life.step(.run) catch unreachable; // glint-ignore: Z026 -- only a fresh or suspended coroutine is run
+        _ = c.life.step(.run) catch aegis.assert.never("only a fresh or suspended coroutine is run");
         // The switch makes `c` what this thread runs inside (its context
         // names it), and the one back installs the caller's again, on
         // whichever thread the caller resumes.
@@ -73,7 +73,7 @@ pub const Core = struct {
 
     /// Back to whoever runs the coroutine, by `step`.
     fn leave(c: *Core, step: Step) void {
-        _ = c.life.step(step) catch unreachable; // glint-ignore: Z026 -- only the running coroutine leaves, and every way out of running is an edge
+        _ = c.life.step(step) catch aegis.assert.never("only the running coroutine leaves");
         _ = Context.switchTo(&c.context, &c.caller, Context.Nothing, null);
     }
 
@@ -81,7 +81,7 @@ pub const Core = struct {
     /// runs again.
     pub fn abandon(c: *Core) noreturn {
         c.leave(.panic);
-        unreachable; // unreachable: nothing switches back to a panicked coroutine
+        aegis.assert.never("nothing switches back to a panicked coroutine");
     }
 };
 
@@ -164,7 +164,7 @@ pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: ty
                     const result = @call(.auto, body, .{ &co.yielder, input } ++ f.args);
                     co.value = .{ .returned = result };
                     co.core.leave(.@"return");
-                    unreachable; // unreachable: nothing switches back to a returned coroutine
+                    aegis.assert.never("nothing switches back to a returned coroutine");
                 }
             }.start;
             self.* = .{
@@ -202,7 +202,7 @@ pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: ty
             return switch (self.core.state()) {
                 .suspended => .{ .yielded = self.value.yielded },
                 .returned => .{ .returned = self.value.returned },
-                else => unreachable, // unreachable: `enter` returns once the body yielded, returned or panicked
+                else => aegis.assert.never("a coroutine is left once its body yielded, returned or panicked"),
             };
         }
 

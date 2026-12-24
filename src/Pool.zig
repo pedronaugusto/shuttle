@@ -175,7 +175,7 @@ pub const Shelf = struct {
     fn claim(s: *Shelf) ?u32 {
         var next = s.fresh.load(.monotonic);
         while (next.compare(.fromRaw(s.count)) == .lt) {
-            const after = next.add(.fromRaw(1)) catch unreachable; // glint-ignore: Z026 -- below the class's count, a u32
+            const after = next.add(.fromRaw(1)) catch aegis.assert.never("a class's next stack is below its count, a u32");
             next = s.fresh.cmpxchgWeak(next, after, .monotonic, .monotonic) orelse return next.raw();
         }
         return null;
@@ -269,7 +269,7 @@ pub fn init(gpa: std.mem.Allocator, options: Options) InitError!Pool {
     var offset: usize = @intFromPtr(reservation.ptr); // safe: an address, to lay the classes out
     for (shelves) |*s| {
         s.base = offset;
-        offset += s.span() catch unreachable; // glint-ignore: Z026 -- summed above without overflow
+        offset += s.span() catch aegis.assert.never("the classes' spans were summed above");
     }
     return .{ .gpa = gpa, .classes = shelves, .reservation = reservation, .guard = guard };
 }
@@ -360,10 +360,10 @@ fn handOut(p: *Pool, class: u16, index: u32) Stack {
 }
 
 /// Gives back a stack `take` handed out, or one `stackOf` described. Nothing
-/// may run on it.
+/// may run on it. One made by `Stack.init` is no pool's: a panic.
 pub fn give(p: *Pool, stack: Stack) void {
     const s = stack;
-    const slot = s.slot.?;
+    const slot = s.slot orelse aegis.assert.never(no_pool);
     const shelf = &p.classes[slot.class];
     if (is_windows) shelf.limits[slot.index] = @min(shelf.limits[slot.index], s.limit);
     // Where the next context on the stack takes its shadow stack's token.
@@ -372,6 +372,9 @@ pub fn give(p: *Pool, stack: Stack) void {
     // Zero publishes the last give after it stopped touching the pool.
     _ = p.in_use.fetchSubWrapping(.fromRaw(1), .release);
 }
+
+/// What `give` and `number` say of a stack made by `Stack.init`.
+const no_pool = "the stack is one a pool handed out";
 
 /// The stacks handed out and not given back.
 pub fn inUse(p: *const Pool) u32 {
@@ -398,18 +401,19 @@ pub fn count(p: *const Pool) u32 {
 /// as long as the pool lives: what a table kept beside the pool, one entry a
 /// stack, is indexed by.
 pub fn number(p: *const Pool, stack: Stack) u32 {
-    const slot = stack.slot.?;
+    const slot = stack.slot orelse aegis.assert.never(no_pool);
     return p.classes[slot.class].first + slot.index;
 }
 
 /// The stack numbered `n` (`number`) of a stack `take` handed out, as it
 /// handed it out: a holder that keeps only the number describes its stack
-/// again with this, to give it back or to look at its bounds.
+/// again with this, to give it back or to look at its bounds. A number the
+/// pool has no stack for is a panic.
 pub fn stackOf(p: *const Pool, n: u32) Stack {
     for (p.classes, 0..) |*s, class| {
         if (n >= s.first and n - s.first < s.count) return s.stack(@intCast(class), n - s.first); // safe: `init` refuses more classes than a u16 names
     }
-    unreachable; // unreachable: a number is below `count()`
+    aegis.assert.never("a stack's number is below its pool's count");
 }
 
 /// The usable size of each class, smallest first.
