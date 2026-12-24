@@ -160,8 +160,8 @@ Making a stack usable can fail mid-run, where the system refuses the charge:
 Linux under strict overcommit (the reservation is charged nothing; a commit
 is charged), Linux at `vm.max_map_count`, Windows at its commit limit, or a
 guard region the kernel cannot install. That is `error.SystemResources` from
-`take`, never a crash: the stack goes back on the free list unmade, and the
-next `take` tries it again. A scheduler maps the error to its spawn's
+`take`, never a crash: the stack goes on a list of those not made, and a later
+`take` that finds none given back tries it again. A scheduler maps the error to its spawn's
 refusal (reactor: `error.ConcurrencyUnavailable`).
 
 Free stacks are a lock-free stack of indices with a tag against reuse; the
