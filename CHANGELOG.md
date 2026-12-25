@@ -8,7 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Breaking
 
-- `Stack.reach`, `Stack.carve`, `Stack.carveBytes`, `Context.init`, `handoff.init`, `Coroutine(...).init` and `Generator(...).init` return `Stack.ReachError`, which has `error.SystemResources` beside `error.StackTooSmall`: on Windows the system may refuse to commit the bytes, which read as a stack too small. A `switch` over the error names both.
+- `Stack.reach`, `Stack.carve`, `Stack.carveBytes`, `Context.init`, `handoff.init`, `Coroutine(...).init` and `Generator(...).init` return `Stack.ReachError`, which has `error.SystemResources` beside `error.StackTooSmall`: on Windows the system may refuse to commit the bytes, which read as a stack too small. A `switch` over the error names both. The coroutine's name for it, `Coroutine(...).InitError`, is `Stack.ReachError` too.
 
 ### Fixed
 
