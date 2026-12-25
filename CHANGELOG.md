@@ -6,9 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
 ### Breaking
 
 - `Stack.reach`, `Stack.carve`, `Stack.carveBytes`, `Context.init`, `handoff.init`, `Coroutine(...).init` and `Generator(...).init` return `Stack.ReachError`, which has `error.SystemResources` beside `error.StackTooSmall`: on Windows the system may refuse to commit the bytes, which read as a stack too small. A `switch` over the error names both. The coroutine's name for it, `Coroutine(...).InitError`, is `Stack.ReachError` too.
+
+### Changed
+
+- Pins aegis 0.6.0.
 
 ### Fixed
 
