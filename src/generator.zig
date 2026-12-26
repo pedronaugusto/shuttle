@@ -8,6 +8,8 @@
 const Stack = @import("Stack.zig");
 const Coroutine = @import("coroutine.zig").Coroutine;
 
+/// An iterator written as a function: its body yields `Yield`s, and may fail
+/// with `Error`. `next` gives each value, then null.
 pub fn Generator(comptime Yield: type, comptime Error: type) type {
     return struct {
         const Self = @This();

@@ -106,6 +106,9 @@ pub fn running() ?*Core {
     return if (c.state() == .running) c else null;
 }
 
+/// A coroutine whose body is given `Input`s, yields `Yield`s and ends with a
+/// `Return`: `next` runs it to its next yield. One value of the type is one
+/// running body, on the stack it is made on.
 pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: type) type {
     return struct {
         const Self = @This();
