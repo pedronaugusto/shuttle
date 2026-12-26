@@ -10,7 +10,7 @@ over a recursive walk.
 
 ## Install
 
-Requires Zig 0.17. Fetch with `zig fetch --save
+Requires Zig 0.17.1. Fetch with `zig fetch --save
 git+https://github.com/pedronaugusto/shuttle`, then take the `shuttle` module
 through `b.dependency` and add it to your executable's imports. At run time
 shuttle depends on std and on aegis, a std-only library of checked types. See
@@ -259,7 +259,7 @@ ReleaseSafe runs the suite a second time in ReleaseFast without frame pointers.
 
 ## Built with
 
-- [Zig](https://ziglang.org) 0.17.0 and its standard library, and
+- [Zig](https://ziglang.org) 0.17.1 and its standard library, and
   [aegis](https://github.com/pedronaugusto/aegis) for checked sizes.
 - [bay](https://github.com/pedronaugusto/bay) runs shuttle's development.
   [preflight](https://github.com/pedronaugusto/preflight) (the source checks,
