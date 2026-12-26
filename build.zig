@@ -73,6 +73,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     check.dependOn(&example.step);
     b.getInstallStep().dependOn(check);
 
+    // A project that depends on shuttle by path, with only the packages
+    // shuttle needs: the build a consumer gets.
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "shuttle", .program = p.path("ci/consumer.zig"), .modules = &.{"shuttle"} });
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
         // CI's nightly run fuzzes the properties and runs the suite under
@@ -87,9 +90,6 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = optimize,
         },
     });
-    // A project that depends on shuttle by path, with only the packages
-    // shuttle needs: the build a consumer gets.
-    tools.preflight.addConsumerCheck(b, p, .{ .package = "shuttle", .program = p.path("ci/consumer.zig"), .modules = &.{"shuttle"} });
 }
 
 /// The tests run in the `shuttle` module itself, which gets shakedown for

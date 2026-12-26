@@ -1,23 +1,12 @@
 {
   "site": {"description": "Stackful contexts for Zig: a switch that keeps what a call keeps, guarded stacks, coroutines and generators", "category": "system", "license": "MIT"},
   "policy": "family",
-  "sources": [
-    "src"
-  ],
-  "test_roots": [
-    "src/tests.zig",
-    "src/property_test.zig"
-  ],
-  "test_support": [
-    "src/testing/**"
-  ],
   "test_dependencies": [
     "shakedown"
   ],
   "shipped": {
     "docs/design.md": "Published architecture and the contract of moving contexts between threads, linked from the README."
   },
-  "function_exceptions": {},
   "layout_exceptions": {},
   "docs": {
     "zig build docs -- usage": {
@@ -48,20 +37,5 @@
         "shuttle"
       ]
     }
-  },
-  "extra_checks": [
-    [
-      "zig",
-      "build",
-      "check-consumer"
-    ]
-  ],
-  "glint": {
-    "rules": [
-      {"id": "P003", "level": "gate"},
-      {"id": "A001", "level": "gate"},
-      {"id": "A004", "level": "gate"},
-      {"id": "Z026", "level": "gate"}
-    ]
   }
 }
