@@ -10,12 +10,12 @@ over a recursive walk.
 
 ## Install
 
-Requires Zig 0.17.1. Fetch with `zig fetch --save
-git+https://github.com/pedronaugusto/shuttle`, then take the `shuttle` module
-through `b.dependency` and add it to your executable's imports. At run time
-shuttle depends on std and on aegis, a std-only library of checked types. See
-[the design](docs/design.md) for how a switch works, what each layer owns and
-what moving a context between threads asks of its code.
+Requires Zig 0.17.1. Fetch with
+`zig fetch --save "git+https://github.com/pedronaugusto/shuttle#v0.7.0"`, then
+take the `shuttle` module through `b.dependency` and add it to your executable's
+imports. At run time shuttle depends on std and on aegis, a std-only library of
+checked types. See [the design](docs/design.md) for how a switch works, what
+each layer owns and what moving a context between threads asks of its code.
 
 ## Stability
 
