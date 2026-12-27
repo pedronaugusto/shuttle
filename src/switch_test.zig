@@ -491,9 +491,10 @@ test "the general registers a call keeps, the frame pointer among them, survive 
 
 /// The vector registers a call keeps, as 64-bit halves: d8-d15 on aarch64,
 /// xmm6-xmm15 on Windows x64 (both halves), fs0-fs11 on riscv64. System V
-/// x86_64 keeps none.
+/// x86_64 keeps none. Zig's own x86_64 backend encodes no 16-byte load or
+/// store in assembly, so on Windows these are tested with LLVM's alone.
 const vector_count = switch (arch) {
-    .x86_64 => if (is_windows) 20 else 0,
+    .x86_64 => if (is_windows and builtin.zig_backend == .stage2_llvm) 20 else 0,
     .aarch64 => 8,
     .riscv64 => 12,
     else => 0,
