@@ -248,17 +248,27 @@ const clobbers: @import("std").lang.assembly.Clobbers = .{
 pub const first_frame = 16;
 
 /// The registers that start `entry(arg, message)` with its first frame below
-/// `top` (16-aligned): [sp] the argument, [sp + 8] the entry. x29 and x30 are
-/// zero. Outside Windows the trampoline calls the entry, and its unwind table
+/// `top` (16-aligned): [sp] the argument, [sp + 8] the entry. x30 is zero, and
+/// x29 `link`: zero for none, or under `trampolineUnder` the frame record of
+/// the code that resumes the context (`recordOf`). Outside Windows the trampoline calls the entry, and its unwind table
 /// says nothing called it; on Windows it branches in with x30 zero, which
 /// ends a walk there.
-pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, _: Shadow) Registers {
+pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, link: usize, _: Shadow) Registers {
     const sp = top - first_frame;
     const slots: [*]usize = @ptrFromInt(sp);
     slots[0] = arg;
     slots[1] = entry;
-    return .{ .sp = sp, .fp = 0, .pc = pc, .lr = 0, .control = control() };
+    return .{ .sp = sp, .fp = link, .pc = pc, .lr = 0, .control = control() };
 }
+
+/// Outside Windows: from the first frame to the entry.
+const call_entry =
+    \\ hint #36
+    \\ ldp x0, x9, [sp]
+    \\ ldr x1, [x1, #16]
+    \\ blr x9
+    \\ brk #1
+;
 
 pub fn trampoline() callconv(.naked) noreturn {
     if (is_windows) asm volatile (
@@ -268,18 +278,40 @@ pub fn trampoline() callconv(.naked) noreturn {
         \\ br x9
     ) else asm volatile (
         \\ .cfi_undefined lr
-        \\ hint #36
-        \\ ldp x0, x9, [sp]
-        \\ ldr x1, [x1, #16]
-        \\ blr x9
-        \\ brk #1
-    );
+        \\
+    ++ call_entry);
+}
+
+/// The first instructions of a context whose caller is the code that resumes
+/// it, outside Windows. x29 holds `recordOf` that code's saved registers from
+/// here until the entry saves it, and the unwind table reads the caller's
+/// stack pointer, frame pointer and resume address from there: its frame ends
+/// just past them.
+pub fn trampolineUnder() callconv(.naked) noreturn {
+    asm volatile (
+        \\ .cfi_def_cfa x29, 16
+        \\ .cfi_offset lr, -8
+        \\ .cfi_offset x29, -16
+        \\ .cfi_offset sp, -24
+        \\
+    ++ call_entry);
 }
 
 /// The frame record a walk follows: [fp] the caller's frame pointer,
 /// [fp + 8] the return address.
 pub const record_caller = 0;
 pub const record_return = 8;
+
+/// A suspended context's registers as a frame record of the code that was
+/// suspended: its frame pointer and where it resumes lie as a function's
+/// prologue leaves them. What a frame pointer holds that points at it.
+pub fn recordOf(registers: *const Registers) usize {
+    comptime {
+        if (@offsetOf(Registers, "pc") - @offsetOf(Registers, "fp") != record_return - record_caller or @offsetOf(Registers, "sp") != 0 or @offsetOf(Registers, "fp") != 8)
+            @compileError("the first frame's unwind table reads these offsets");
+    }
+    return @intFromPtr(registers) + comptime (@offsetOf(Registers, "fp") - record_caller); // safe: an address, kept as a number
+}
 
 /// A return address as a frame record holds it, without the pointer
 /// authentication code that code compiled with return-address signing

@@ -8,6 +8,7 @@
 //!   the resumer, cancellation that runs the body's defers.
 //! - `onStack`: a function called on another stack, which returns as a call.
 //! - `remaining`: how much stack the running code has left.
+//! - `backtrace`: a trace that goes on from a coroutine into its caller.
 //! - `panic` and `handleSegfault`: the handlers that hand a panic over and
 //!   name a stack overflow.
 const std = @import("std");
@@ -32,6 +33,11 @@ pub const overflow = @import("overflow.zig");
 /// How much is left of the stack the running code is on: a coroutine's, or
 /// the thread's own.
 pub const remaining = @import("running.zig").remaining;
+
+/// The running code's return addresses, through the coroutine it is in to the
+/// code that runs it.
+pub const backtrace = @import("running.zig").backtrace;
+pub const backtraceFrom = @import("running.zig").backtraceFrom;
 
 /// Whether shuttle switches contexts on this target.
 pub const supported = @import("arch.zig").supported;

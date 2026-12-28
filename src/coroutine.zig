@@ -85,6 +85,13 @@ pub const Core = struct {
     }
 };
 
+/// The coroutine whose code runs `c`, where one's does: its code is saved in
+/// `c.caller` while `c` runs.
+pub fn outside(c: *const Core) ?*Core {
+    const outer = named(c.caller.inside) orelse return null;
+    return if (outer.stack.contains(c.caller.stackPointer())) outer else null;
+}
+
 /// The coroutine this thread runs, when the code asking runs on its stack.
 pub fn current() ?*Core {
     const c = running() orelse return null;
@@ -99,7 +106,12 @@ pub fn current() ?*Core {
 /// (`Context.inside`): a coroutine whose code a runtime suspended inside an
 /// `Io` call and resumed on another thread is the running coroutine there.
 pub fn running() ?*Core {
-    const inside = Context.runningInside() orelse return null;
+    return named(Context.runningInside());
+}
+
+/// The running coroutine a context's `inside` names, if any.
+fn named(context: ?*Context) ?*Core {
+    const inside = context orelse return null;
     // Only a coroutine's own context names anything, and it names itself.
     // `inside` is set only by a coroutine's start, to its own context, and a switch only moves what contexts hold
     const c: *Core = @alignCast(@fieldParentPtr("context", inside));
@@ -173,7 +185,7 @@ pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: ty
                 }
             }.start;
             self.* = .{
-                .core = .{ .context = try Context.init(&s, *Frame, Context.Nothing, entry, frame), .stack = s },
+                .core = .{ .context = try Context.initUnder(&s, *Frame, Context.Nothing, entry, frame, &self.core.caller), .stack = s },
                 .value = undefined,
                 .top = top,
                 .yielder = .{ .coroutine = self },
@@ -301,7 +313,7 @@ pub fn handlePanic(msg: []const u8, first_trace_address: ?usize) noreturn {
     if (current()) |c| {
         const s = c.stack;
         // As std's handler starts its trace: at the panic, not in here.
-        c.panic.record(msg, first_trace_address orelse @returnAddress(), cause, s.bottom, s.end);
+        c.panic.record(msg, first_trace_address orelse @returnAddress(), cause, s.bottom, s.top);
         c.abandon();
     }
     // Traces that cannot be written leave std's handler to say the rest.

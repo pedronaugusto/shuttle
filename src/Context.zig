@@ -149,13 +149,39 @@ pub const headroom = 64;
 /// (`native.shadow_stacks`) the stack must have been made on one too, and
 /// so has a shadow stack of its own for the context's calls.
 pub fn init(stack: *Stack, comptime Arg: type, comptime Message: type, entry: Entry(Arg, Message), arg: Arg) Stack.ReachError!Context {
+    return make(stack, Arg, Message, entry, arg, null);
+}
+
+/// As `init`, for a context whose code is called by the code that resumes it:
+/// every switch to it must save the code it leaves in `resumer`, which stays
+/// where it is until the context ends. Carve it from `stack` (`Stack.carve`)
+/// before this: a walk by frame records goes only to higher addresses. A trace taken on the context's stack
+/// then goes on from its first frame into the code saved there, by its frame
+/// records and by its unwind table alike, whichever code that is at the time.
+/// `trace` still ends at the first frame.
+///
+/// A switch costs what it did: the registers it saves in `resumer` are laid
+/// out as a frame record. On Windows the first frame ends a trace, as after
+/// `init`: the system's unwinder, and std's on it, leave no stack for another.
+/// `shuttle.backtrace` goes on there too, for coroutines.
+pub fn initUnder(stack: *Stack, comptime Arg: type, comptime Message: type, entry: Entry(Arg, Message), arg: Arg, resumer: *const Context) Stack.ReachError!Context {
+    return make(stack, Arg, Message, entry, arg, resumer);
+}
+
+fn make(stack: *Stack, comptime Arg: type, comptime Message: type, entry: Entry(Arg, Message), arg: Arg, resumer: ?*const Context) Stack.ReachError!Context {
     const top = stack.top - headroom;
     try stack.reach(top - native.first_frame);
     // glint-ignore: P007 -- design: the headroom inside the stack, committed by `reach`; a stack's layout is address arithmetic over its reservation
     const above: *[headroom]u8 = @ptrFromInt(top);
     @memset(above, 0);
     if (native.shadow_stacks and stack.shadow.end == 0 and native.shadowStackPointer() != 0) noShadow();
-    const registers = native.initial(top, @intFromPtr(entry), @intFromPtr(arg), @intFromPtr(&native.trampoline), stack.shadow); // safe: addresses, laid in the first frame and read back as functions and an argument
+    var trampoline = &native.trampoline;
+    var link: usize = 0;
+    if (!is_windows) if (resumer) |r| {
+        trampoline = &native.trampolineUnder;
+        link = native.recordOf(&r.registers);
+    };
+    const registers = native.initial(top, @intFromPtr(entry), @intFromPtr(arg), @intFromPtr(trampoline), link, stack.shadow); // safe: addresses, laid in the first frame and read back as functions and an argument
     return .{
         .registers = registers,
         // The system grows a stack to the page above the lowest it is told of,
@@ -230,13 +256,12 @@ pub fn stackPointer(c: *const Context) usize {
     return c.registers.sp;
 }
 
-/// The return addresses of a context made by `init` on `stack`, innermost
-/// first, into `out`, ending at its first frame. Called from the context's
+/// The return addresses of a context made on `stack`, innermost first, into
+/// `out`, ending at its first frame. Called from the context's
 /// own code, the trace starts at the caller of `trace`; for a suspended
 /// context, at the code that switched away. A suspended context's trace is
-/// empty where frame records cannot be followed (frame pointers omitted, or
-/// Windows x64), and a running one's where neither they nor the system's
-/// unwinder can be.
+/// empty where frame pointers are omitted, but for Windows x64, where the
+/// system's unwinder follows it.
 pub noinline fn trace(c: *const Context, stack: *const Stack, out: []usize) []usize {
     return c.traceFrom(stack, @returnAddress(), out);
 }
@@ -246,7 +271,9 @@ pub noinline fn trace(c: *const Context, stack: *const Stack, out: []usize) []us
 /// innermost frame when `first_address` is none of them. Where it starts
 /// does not depend on how much `out` holds.
 pub noinline fn traceFrom(c: *const Context, stack: *const Stack, first_address: usize, out: []usize) []usize {
+    // Below the top: what is above it was carved, and may hold the saved
+    // registers of the code that runs the context, the next frame outwards.
     const s = stack;
-    if (s.contains(trace_.stackPointer())) return trace_.here(first_address, s.bottom, s.end, out);
-    return trace_.walk(c.registers.fp, s.bottom, s.end, first_address, out);
+    if (s.contains(trace_.stackPointer())) return trace_.here(first_address, s.bottom, s.top, out);
+    return trace_.suspended(&c.registers, s.bottom, s.top, first_address, out);
 }

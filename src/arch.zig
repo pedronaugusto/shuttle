@@ -1,7 +1,8 @@
 //! The switch for each architecture shuttle runs on, behind one interface:
 //! `Registers` (a suspended context), `Control` (its floating-point control
 //! state), `Transfer` (what a switch carries), `swap`, `initial` (a new
-//! context's registers and first frame) and `trampoline` (its first code).
+//! context's registers and first frame), `trampoline` (its first code) and
+//! `trampolineUnder` (that of one whose caller is the code that resumes it).
 const builtin = @import("builtin");
 
 pub const x86_64 = @import("arch/x86_64.zig");

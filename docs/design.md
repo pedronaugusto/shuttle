@@ -17,7 +17,7 @@ under `src/`.
 
 | Layer | Files and responsibility |
 |---|---|
-| Platform | `memory.zig` reserves, commits, guards and releases address space; `teb.zig` reads and writes the Windows thread information block's stack fields; `thread_stack.zig` finds where the running thread's own stack lies; `sanitizer.zig` is ThreadSanitizer's fiber interface; `arch/x86_64.zig`, `arch/aarch64.zig` and `arch/riscv64.zig` own each architecture's switch, control state, first frame and trampoline. |
+| Platform | `memory.zig` reserves, commits, guards and releases address space; `teb.zig` reads and writes the Windows thread information block's stack fields; `thread_stack.zig` finds where the running thread's own stack lies; `unwind.zig` walks suspended code by the system's unwinder on Windows x64; `sanitizer.zig` is ThreadSanitizer's fiber interface; `arch/x86_64.zig`, `arch/aarch64.zig` and `arch/riscv64.zig` own each architecture's switch, control state, first frame and trampoline. |
 | The switch | `arch.zig` picks this architecture's. |
 | Traces and stacks | `trace.zig` walks frame records inside given bounds; `Stack.zig` owns one stack, of its own reservation or in the caller's memory: its layout, guard, Windows commit and Valgrind registration. |
 | Pools and contexts | `Pool.zig` owns size classes of stacks in one reservation, their free lists, which stacks have been made usable, and their Valgrind registrations for the pool's life; `Context.zig` owns a context's saved state and `switchTo`. A context is what a switch saves and no more (registers; what its code runs inside; the message type its switches carry; on Windows the stack bounds; under ThreadSanitizer the fiber): the stack it runs on is its maker's, and `init`, `deinit` and the traces are given it, so a scheduler that keeps thousands of contexts keeps only a stack's number beside each (`Pool.number`, `Pool.stackOf`). |
@@ -84,6 +84,51 @@ Windows, whose unwinder reads no table there, it jumps in with a zero return
 address. Either way debuggers, std's unwinder and `trace.walk` end there; the
 zeroed bytes keep an unwinder that reads past the outermost frame inside the
 stack.
+
+### A first frame with a caller
+
+A coroutine's code has a caller: the code that runs it, which waits, its frame
+whole, until the coroutine yields. `Context.initUnder` says so in the first
+frame. A switch saves the code it leaves as stack pointer, frame pointer and
+resume address, in that order, and the last two are laid out as a frame record
+is. So the new context starts with its frame pointer at the record inside the
+resumer's saved registers, where every switch to it writes afresh, and with a
+second trampoline, whose unwind table reads the caller's three registers from
+the same place. Nothing is added to a switch. A walk by frame records and one by
+unwind tables both step from the first frame to where the caller resumes, and on
+through its frames: the callee-saved registers a switch does not save are in the
+frame of the function that switched, where its own table finds them.
+
+| | Frame pointer at the start | The first frame's table |
+|---|---|---|
+| x86_64 System V | saved rsp + 8 | frame ends at rbp + 16; rip, rbp, rsp at −8, −16, −24 |
+| aarch64 (Linux, Apple) | saved sp + 8 | frame ends at x29 + 16; lr, x29, sp at −8, −16, −24 |
+| riscv64 | saved sp + 24 | frame ends at s0; ra, s0, sp at −8, −16, −24 |
+| Windows | 0 | none: as any context's |
+
+The resumer's registers are carved from the context's stack, above the first
+frame, as a walk by frame records goes only upwards. From there the caller's
+stack may lie anywhere. shuttle's walk takes each stack by itself, with its
+bounds; std's walk by unwind tables does not compare them; its walk by frame
+records alone, used where there are no tables, stops at a caller on a lower
+stack.
+
+On Windows the unwind tables cannot say it. The system's unwinder takes the
+caller's stack pointer from the frame just walked, and it, std's unwinder over
+it and exception dispatch all stop where the stack pointer leaves the thread
+information block's bounds, which are the running stack's. Nothing in the
+language or the system describes a second stack to them, so there only
+`backtrace` goes on.
+
+`backtrace` walks the running coroutine's own frames, then takes each caller
+in turn from its saved registers: the coroutine it is in, or the thread. A
+caller's frames are walked only inside the bounds of a stack that is known
+(`remaining` has the same list), so it reads no address on trust; where they
+are not known it ends at the address the caller resumes at. Suspended code is
+walked by frame records, and on Windows x64 by `RtlVirtualUnwind` from the saved
+stack pointer (`unwind.zig`), which also gives a suspended context a trace
+there. A coroutine's recorded panic and an overflow's trace end at the
+coroutine's first frame: each coroutine's is printed by itself.
 
 ### Shadow stacks, landing pads and signed returns
 

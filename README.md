@@ -226,6 +226,34 @@ fn height(tree: *const Tree) (shuttle.Stack.InitError || shuttle.Stack.ReachErro
 ```
 <!-- END GENERATED -->
 
+A stack trace taken in a coroutine goes on into the code that runs it:
+
+<!-- BEGIN GENERATED zig build docs -- backtrace -->
+```zig
+const shuttle = @import("shuttle");
+
+const Traced = shuttle.Coroutine([]usize, []usize, void);
+
+fn traceHere(y: *Traced.Yielder, into: []usize) void {
+    _ = y.yield(shuttle.backtrace(into)) catch return; // this function, then who runs it
+}
+
+fn traced() !void {
+    const co = try Traced.init(try shuttle.Stack.init(.{ .size = .fromRaw(256 * 1024) }), traceHere, .{});
+    var addresses: [32]usize = undefined;
+    const trace = co.next(&addresses).yielded;
+    // Print it here, on the thread's own stack, which has the room that takes:
+    // std.debug.writeStackTrace(&.{ .return_addresses = trace, .skipped = .none }, terminal)
+    std.debug.assert(trace.len <= addresses.len);
+    var s = co.deinit();
+    s.deinit();
+}
+```
+<!-- END GENERATED -->
+
+Outside Windows std's own traces, and a debugger that reads unwind tables, go
+on there too. On Windows they end with the coroutine's stack.
+
 A coroutine's panic is handed to the code that ran it, and a stack overflow
 is named, once the program's root installs shuttle's handlers:
 
@@ -254,7 +282,8 @@ through its guard page, raises its own stack overflow there, and walks it.
 
 A new context starts in a trampoline whose unwind table says nothing called
 it, under 64 zeroed bytes: debuggers, std's unwinder and shuttle's own traces
-end at a context's first frame. A stack is reserved address space with a
+end at a context's first frame. A coroutine's says the code that runs it did,
+and a trace goes on there. A stack is reserved address space with a
 guard below it; on Windows its pages are committed as it grows. A `Pool`
 reserves the address space of all its stacks at once, in size classes, makes
 each usable with its own guard the first time it is handed out, and hands
@@ -278,6 +307,7 @@ its `try` unwinds it through its defers.
 | `pool.take(size)`, `pool.give(stack)` | The smallest class that fits and has a stack free, or null, or `error.SystemResources` when the system refused to make a fresh one usable; a stack back. Any thread |
 | `pool.takeExactly(size)`, `pool.number(stack)`, `pool.stackOf(n)`, `pool.count()`, `pool.inUse()`, `pool.reached()`, `pool.sizes(out)` | Only the smallest class that fits; a stack's stable number among all the pool's, and the stack a number names, so a holder keeps only the number; how many it holds; how many are out; how many were ever handed out; each class's usable bytes |
 | `Context.init(&stack, Arg, Message, entry, arg)`, `context.deinit(&stack)` | A context that runs `entry(arg, message)` on `stack` when first switched to, its switches carrying `Message`s (`Context.Nothing` when they carry none), and only them: a switch carrying another panics; ended, its stack free again |
+| `Context.initUnder(&stack, Arg, Message, entry, arg, &resumer)` | As `init`, for a context always resumed by code that saves itself in `resumer`: a trace goes on from it into that code |
 | `switchTo(from, to, Message, message)` | Saves the running context into `from`, runs `to`, and returns the message of the switch that resumes `from` |
 | `context.trace(&stack, out)`, `context.traceFrom(&stack, first, out)`, `context.stackPointer()` | A context's return addresses to its first frame, running or suspended, from the caller or from a kept call site; where a suspended one's stack ends |
 | `handoff.switchTo(from, to, after)`, `handoff.init(&stack, Arg, body, arg)` | A switch whose `after` (kept in the record of the work, found from it by `@fieldParentPtr`) runs on the side switched to once `from` is saved; a context switched to that way, running `body(arg)` |
@@ -288,6 +318,7 @@ its `try` unwinds it through its defers.
 | `panic`, `handleSegfault` | The handlers a program's root installs |
 | `overflow.diagnose(address, context)` | Whether a fault is a stack overflow, and on whose stack |
 | `onStack(&stack, function, args)` | Calls `function` on `stack` and returns what it returns, with `error.StackTooSmall` and `error.SystemResources` beside its own errors. A cancel, a yield and a panic pass through it as through a call |
+| `backtrace(out)`, `backtraceFrom(address, out)` | The running code's return addresses, through the coroutine it is in to the code that runs it, and on to the thread's first frame |
 | `remaining()`, `stack.remaining()` | Bytes the running code has left of its stack: a coroutine's, or a thread's own on Linux, Darwin, Windows and (with libc) FreeBSD, else null; of the stack a context was made on, for its own code |
 | `supported` | Whether shuttle switches contexts on this target |
 
@@ -296,6 +327,10 @@ its `try` unwinds it through its defers.
 - No scheduler: queues, wait lists, worker threads and I/O are the caller's.
 - No unwinding past a panic: Zig has none. A canceled coroutine unwinds
   through the errors its `yield` returns.
+- No guard below a stack in the caller's memory, and no check that finds its
+  overflow.
+- On Windows only `backtrace` goes on from a coroutine into its caller: the
+  system's unwinder, and std's and debuggers' on it, stop at the stack's bounds.
 - No AddressSanitizer annotations: Zig has no AddressSanitizer.
 - CET shadow stacks on Linux x86_64 with the LLVM backend: a stack made on a
   thread that has one gets its own. Not on Windows, which switches a
@@ -347,7 +382,8 @@ assembly, fails its test.
 
 Contexts are run between threads, and a job system's core runs on four
 workers, each job parking itself on the next worker's queue through the
-handoff. Traces end at a context's first frame, std's unwinder included.
+handoff. Traces end at a context's first frame, std's unwinder included, and
+go on from a coroutine's into the frames of the code that runs it.
 Properties run random programs against a model (a pool's classes; coroutines
 run, canceled and replaced in any order) on every run, and under `bay
 properties --fuzz` they search further. The fault program installs shuttle's

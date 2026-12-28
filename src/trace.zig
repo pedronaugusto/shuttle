@@ -8,18 +8,21 @@
 //! the bounds it is given, and ends at the first frame, whose caller is
 //! zero. On Windows x64 frame pointers do not point at the saved frame
 //! pointer (LLVM sets rbp anywhere in the frame there, as the unwind tables
-//! say where), so the running code's trace is the system's unwinder's, which
-//! a context's zero return address ends.
+//! say where), so the trace there is the system's unwinder's, which a context's
+//! zero return address ends: std's capture for the running code, `unwind.zig`
+//! for suspended code.
 const builtin = @import("builtin");
 const std = @import("std");
 const native = @import("arch.zig").native;
+const unwind = @import("unwind.zig");
 
 /// Whether frame records can be followed: not where frame pointers are
 /// omitted (`-fomit-frame-pointer`), nor on Windows x64.
 pub const by_records = !builtin.omit_frame_pointer and !(builtin.target.os.tag == .windows and builtin.target.cpu.arch == .x86_64);
 
-/// Whether a suspended context's trace can be walked: by its frame records.
-pub const suspended_available = by_records;
+/// Whether suspended code can be walked: by its frame records, or on Windows
+/// x64 by the system's unwinder.
+pub const suspended_available = by_records or unwind.available;
 
 /// The largest frame a walk steps over; a larger step is a broken chain.
 pub const max_frame = 16 * 1024 * 1024;
@@ -32,31 +35,59 @@ pub const max_frame = 16 * 1024 * 1024;
 pub fn walk(start: usize, low: usize, high: usize, first: ?usize, out: []usize) []usize {
     if (!by_records) return out[0..0];
     var fp = start;
-    var n: usize = 0;
-    // Until `first` is met `out` holds the innermost frames, which are the
-    // trace if it never is.
-    var wait_for = first;
-    while (wait_for != null or n < out.len) {
+    var kept: Kept = .{ .out = out, .wait_for = first };
+    while (kept.wants()) {
         const record_low = fp +% @as(usize, @bitCast(@as(isize, @min(native.record_caller, native.record_return))));
         const record_high = record_low +% 2 * @sizeOf(usize);
         if (fp % @alignOf(usize) != 0 or record_low < low or record_high > high or record_high < record_low) break;
         const caller = load(fp, native.record_caller);
         const ra = native.returnAddress(load(fp, native.record_return));
         if (ra <= 1) break;
-        if (wait_for == ra) {
-            wait_for = null;
-            n = 0;
-        }
-        if (n < out.len) {
-            out[n] = ra;
-            n += 1;
-        }
+        kept.add(ra);
         // The stack grows down: a caller's frame is above its callee's, and
         // not further than any frame is large.
         if (caller <= fp or caller - fp > max_frame) break;
         fp = caller;
     }
-    return out[0..n];
+    return kept.taken();
+}
+
+/// The return addresses a walk keeps, as it meets them innermost first.
+const Kept = struct {
+    out: []usize,
+    n: usize = 0,
+    /// The return address the trace starts at. Until it is met `out` holds
+    /// the innermost frames, which are the trace if it never is.
+    wait_for: ?usize,
+
+    fn wants(k: *const Kept) bool {
+        return k.wait_for != null or k.n < k.out.len;
+    }
+
+    fn add(k: *Kept, ra: usize) void {
+        if (k.wait_for == ra) {
+            k.wait_for = null;
+            k.n = 0;
+        }
+        if (k.n == k.out.len) return;
+        k.out[k.n] = ra;
+        k.n += 1;
+    }
+
+    fn taken(k: *const Kept) []usize {
+        return k.out[0..k.n];
+    }
+};
+
+/// As `walk`, for the code suspended with `registers`: the frames that called
+/// the function which switched away. Empty where neither its frame records nor
+/// the system's unwinder can be followed (`suspended_available`).
+pub fn suspended(registers: *const native.Registers, low: usize, high: usize, first: ?usize, out: []usize) []usize {
+    if (!unwind.available) return walk(registers.fp, low, high, first, out);
+    var kept: Kept = .{ .out = out, .wait_for = first };
+    var frames: unwind.Frames = .init(registers.pc, registers.sp, registers.fp, low, high);
+    while (kept.wants()) kept.add(frames.next() orelse break);
+    return kept.taken();
 }
 
 fn load(fp: usize, comptime offset: comptime_int) usize {

@@ -414,11 +414,13 @@ pub const first_frame = 48;
 /// Outside Windows the trampoline calls the entry, so the trampoline is the
 /// outermost frame and its unwind table says nothing called it; the frame
 /// is the argument, the entry and the end of the shadow stack (zero for
-/// none). On Windows, whose unwinder reads no such table here, it jumps in
+/// none). `link` is what rbp holds then, zero for none: under
+/// `trampolineUnder` the frame record of the code that resumes the context
+/// (`recordOf`). On Windows, whose unwinder reads no such table here, it jumps in
 /// with a zero return address, which ends a walk; rsp is then 8 mod 16 as
 /// after a call, with the 32 bytes of home space above the return address
 /// the callee may write.
-pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, shadow: Shadow) Registers {
+pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, link: usize, shadow: Shadow) Registers {
     const sp = if (is_windows) top - first_frame + 8 else top - 32;
     const slots: [*]usize = @ptrFromInt(sp);
     if (is_windows) {
@@ -430,7 +432,7 @@ pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, shadow: Shadow) 
         slots[1] = entry;
         slots[2] = if (shadow_stacks) shadow.end else 0;
     }
-    return .{ .sp = sp, .fp = 0, .pc = pc, .control = control(), .ssp = if (shadow_stacks) shadow.ssp else 0 };
+    return .{ .sp = sp, .fp = link, .pc = pc, .control = control(), .ssp = if (shadow_stacks) shadow.ssp else 0 };
 }
 
 /// Linux: on a shadow stack a context ran on before, the restore token the
@@ -458,6 +460,17 @@ const shadow_start =
     \\
 ;
 
+/// Outside Windows: from the first frame to the entry.
+const call_entry =
+    \\ endbr64
+    \\
+++ (if (shadow_stacks) shadow_start else "") ++
+    \\ movq 0(%%rsp), %%rdi
+    \\ movq 16(%%rsi), %%rsi
+    \\ callq *8(%%rsp)
+    \\ ud2
+;
+
 /// The first instructions of a context.
 pub fn trampoline() callconv(.naked) noreturn {
     if (is_windows) asm volatile (
@@ -467,20 +480,40 @@ pub fn trampoline() callconv(.naked) noreturn {
         \\ jmpq *16(%%rsp)
     ) else asm volatile (
         \\ .cfi_undefined %%rip
-        \\ endbr64
         \\
-    ++ (if (shadow_stacks) shadow_start else "") ++
-        \\ movq 0(%%rsp), %%rdi
-        \\ movq 16(%%rsi), %%rsi
-        \\ callq *8(%%rsp)
-        \\ ud2
-    );
+    ++ call_entry);
+}
+
+/// The first instructions of a context whose caller is the code that resumes
+/// it, outside Windows. rbp holds `recordOf` that code's saved registers from
+/// here until the entry saves it, and the unwind table reads the caller's
+/// stack pointer, frame pointer and resume address from there: its frame ends
+/// just past them.
+pub fn trampolineUnder() callconv(.naked) noreturn {
+    asm volatile (
+        \\ .cfi_def_cfa %%rbp, 16
+        \\ .cfi_offset %%rip, -8
+        \\ .cfi_offset %%rbp, -16
+        \\ .cfi_offset %%rsp, -24
+        \\
+    ++ call_entry);
 }
 
 /// The frame record a walk follows: [fp] the caller's frame pointer,
 /// [fp + 8] the return address.
 pub const record_caller = 0;
 pub const record_return = 8;
+
+/// A suspended context's registers as a frame record of the code that was
+/// suspended: its frame pointer and where it resumes lie as a function's
+/// prologue leaves them. What a frame pointer holds that points at it.
+pub fn recordOf(registers: *const Registers) usize {
+    comptime {
+        if (@offsetOf(Registers, "pc") - @offsetOf(Registers, "fp") != record_return - record_caller or @offsetOf(Registers, "sp") != 0 or @offsetOf(Registers, "fp") != 8)
+            @compileError("the first frame's unwind table reads these offsets");
+    }
+    return @intFromPtr(registers) + comptime (@offsetOf(Registers, "fp") - record_caller); // safe: an address, kept as a number
+}
 
 /// A return address as a frame record holds it: the address itself.
 pub fn returnAddress(saved: usize) usize {

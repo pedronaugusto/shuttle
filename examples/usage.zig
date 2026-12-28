@@ -8,6 +8,7 @@ pub fn main() !void {
     try context();
     try jobs();
     try buffer();
+    try traced();
     std.debug.assert(depth(3) == 3);
     const leaf: Tree = .{};
     std.debug.assert(try height(&.{ .left = &leaf }) == 2);
@@ -158,3 +159,22 @@ fn height(tree: *const Tree) (shuttle.Stack.InitError || shuttle.Stack.ReachErro
     return 1 + @max(left, right);
 }
 // --- README:on-stack ---
+
+// --- README:backtrace ---
+const Traced = shuttle.Coroutine([]usize, []usize, void);
+
+fn traceHere(y: *Traced.Yielder, into: []usize) void {
+    _ = y.yield(shuttle.backtrace(into)) catch return; // this function, then who runs it
+}
+
+fn traced() !void {
+    const co = try Traced.init(try shuttle.Stack.init(.{ .size = .fromRaw(256 * 1024) }), traceHere, .{});
+    var addresses: [32]usize = undefined;
+    const trace = co.next(&addresses).yielded;
+    // Print it here, on the thread's own stack, which has the room that takes:
+    // std.debug.writeStackTrace(&.{ .return_addresses = trace, .skipped = .none }, terminal)
+    std.debug.assert(trace.len <= addresses.len);
+    var s = co.deinit();
+    s.deinit();
+}
+// --- README:backtrace ---

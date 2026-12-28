@@ -185,32 +185,64 @@ const clobbers: @import("std").lang.assembly.Clobbers = .{
 pub const first_frame = 16;
 
 /// The registers that start `entry(arg, message)` with its first frame below
-/// `top` (16-aligned): [sp] the argument, [sp + 8] the entry; s0 and ra zero.
+/// `top` (16-aligned): [sp] the argument, [sp + 8] the entry; ra zero, and
+/// s0 `link`: zero for none, or under `trampolineUnder` the frame record of the
+/// code that resumes the context (`recordOf`).
 /// The trampoline calls the entry, and its unwind table says nothing called
 /// it.
-pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, _: Shadow) Registers {
+pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, link: usize, _: Shadow) Registers {
     const sp = top - first_frame;
     const slots: [*]usize = @ptrFromInt(sp);
     slots[0] = arg;
     slots[1] = entry;
-    return .{ .sp = sp, .fp = 0, .pc = pc, .ra = 0, .control = control() };
+    return .{ .sp = sp, .fp = link, .pc = pc, .ra = 0, .control = control() };
 }
+
+/// From the first frame to the entry.
+const call_entry =
+    \\ ld a0, 0(sp)
+    \\ ld t0, 8(sp)
+    \\ ld a1, 16(a1)
+    \\ jalr t0
+    \\ unimp
+;
 
 pub fn trampoline() callconv(.naked) noreturn {
     asm volatile (
         \\ .cfi_undefined ra
-        \\ ld a0, 0(sp)
-        \\ ld t0, 8(sp)
-        \\ ld a1, 16(a1)
-        \\ jalr t0
-        \\ unimp
-    );
+        \\
+    ++ call_entry);
+}
+
+/// The first instructions of a context whose caller is the code that resumes
+/// it. s0 holds `recordOf` that code's saved registers from here until the
+/// entry saves it, and the unwind table reads the caller's stack pointer,
+/// frame pointer and resume address from there: its frame ends just past them.
+pub fn trampolineUnder() callconv(.naked) noreturn {
+    asm volatile (
+        \\ .cfi_def_cfa s0, 0
+        \\ .cfi_offset ra, -8
+        \\ .cfi_offset s0, -16
+        \\ .cfi_offset sp, -24
+        \\
+    ++ call_entry);
 }
 
 /// The frame record a walk follows, relative to s0, which points just above
 /// it: [s0 - 16] the caller's s0, [s0 - 8] the return address.
 pub const record_caller = -16;
 pub const record_return = -8;
+
+/// A suspended context's registers as a frame record of the code that was
+/// suspended: its frame pointer and where it resumes lie as a function's
+/// prologue leaves them. What a frame pointer holds that points at it.
+pub fn recordOf(registers: *const Registers) usize {
+    comptime {
+        if (@offsetOf(Registers, "pc") - @offsetOf(Registers, "fp") != record_return - record_caller or @offsetOf(Registers, "sp") != 0 or @offsetOf(Registers, "fp") != 8)
+            @compileError("the first frame's unwind table reads these offsets");
+    }
+    return @intFromPtr(registers) + comptime (@offsetOf(Registers, "fp") - record_caller); // safe: an address, kept as a number
+}
 
 /// A return address as a frame record holds it: the address itself.
 pub fn returnAddress(saved: usize) usize {

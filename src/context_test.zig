@@ -160,6 +160,51 @@ test "a context's trace ends at its first frame, inside its stack, whether it is
     try std.testing.expectEqualSlices(usize, Probe.running[4..Probe.running_len], Probe.task.traceFrom(stackOf(&Probe.task), first, &from));
 }
 
+test "a context made under its resumer has that code's saved registers as its caller's frame record, and ends its own trace before it" {
+    if (!supported or !walking.by_records or builtin.target.os.tag == .windows) return error.SkipZigTest;
+    const Probe = struct {
+        /// Carved from the stack, above the context's first frame.
+        var driver: *Context = undefined;
+        var task: Context = undefined;
+        var stack: Stack = undefined;
+        var own: [16]usize = undefined;
+        var own_len: usize = 0;
+        var on: [16]usize = undefined;
+        var on_len: usize = 0;
+        fn run(_: ?Context.Nothing, _: ?Context.Nothing) callconv(.c) noreturn {
+            while (true) {
+                own_len = task.trace(&stack, &own).len;
+                // As a walk that knows no bounds goes.
+                on_len = walking.walk(walking.framePointer(), 0, std.math.maxInt(usize), null, &on).len;
+                _ = Context.switchTo(&task, driver, Context.Nothing, null);
+            }
+        }
+        noinline fn resumeHere() void {
+            _ = Context.switchTo(driver, &task, Context.Nothing, null);
+            std.mem.doNotOptimizeAway(driver);
+        }
+    };
+    Probe.stack = try Stack.init(.{ .size = .fromRaw(64 * 1024) });
+    defer Probe.stack.deinit();
+    Probe.driver = try Probe.stack.carve(Context);
+    Probe.driver.* = .{};
+    Probe.task = try Context.initUnder(&Probe.stack, ?Context.Nothing, Context.Nothing, Probe.run, null, Probe.driver);
+    defer Probe.task.deinit(&Probe.stack);
+    // From two places: the frame outwards is whichever code resumed it last.
+    for (0..2) |round| {
+        if (round == 0) Probe.resumeHere() else _ = Context.switchTo(Probe.driver, &Probe.task, Context.Nothing, null);
+        const resumed_at = Probe.driver.registers.pc;
+        const own = Probe.own[0..Probe.own_len];
+        const on = Probe.on[0..Probe.on_len];
+        try std.testing.expect(own.len >= 1);
+        try std.testing.expectEqual(null, std.mem.findScalar(usize, own, resumed_at));
+        // The return into the trampoline, then the code that resumes.
+        try std.testing.expect(on.len >= 2);
+        try std.testing.expectEqual(own[own.len - 1], on[0]);
+        try std.testing.expectEqual(resumed_at, on[1]);
+    }
+}
+
 test "a trace starts at the same frame however short the buffer, running or suspended" {
     if (!supported or builtin.omit_frame_pointer) return error.SkipZigTest;
     const Probe = struct {

@@ -86,7 +86,7 @@ pub fn handleSegfault(address: ?usize, name: []const u8, context: ?std.debug.Cpu
         // would end once written.
         describe(a, d) catch std.process.abort();
         switch (d) {
-            .coroutine => |s| traceOverflowed(s.bottom, s.end, context) catch std.process.abort(),
+            .coroutine => |s| traceOverflowed(s.bottom, s.top, context) catch std.process.abort(),
             // The stack's top is unknown: the walk ends at its first frame,
             // or where the chain breaks.
             .near_stack_pointer => |sp| traceOverflowed(sp, std.math.maxInt(usize), context) catch std.process.abort(),

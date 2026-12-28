@@ -49,6 +49,13 @@
       "reason": "where a thread's own stack lies: pthread's calls for it, declared as each system documents them, and Linux's /proc/self/maps, read a piece at a time into a parser that takes any bytes"
     },
     {
+      "file": "src/unwind.zig",
+      "rules": [
+        "P007"
+      ],
+      "reason": "Windows x64's own unwinder, run over suspended code: a leaf function's return address is read where the stack pointer points, inside the bounds given"
+    },
+    {
       "file": "src/Stack.zig",
       "rules": [
         "P007"
