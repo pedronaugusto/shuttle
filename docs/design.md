@@ -233,6 +233,20 @@ writes the input, switches in, and reads what the body yielded or returned.
 its cancel flag and runs it: `yield` returns `error.Canceled`, at once on
 every later call, and the body's `try` returns through its defers.
 
+### A call on another stack
+
+`onStack` is a coroutine that never yields: made on the stack it is given, run
+once, ended. That is all of it, and what makes it a call: the code that called
+it is suspended until it returns, on the same thread and in the same task, so a
+cancel of the task reaches an `Io` call in it. A yield of an enclosing
+coroutine leaves from it and comes back to it: a switch saves the code that
+runs, whichever stack that is on. A panic in it is the caller's (below), an
+overflow of its stack is named, and `remaining` answers for that stack.
+
+The function's errors and the two of making its first frame come in one set, as
+a caller of a call that can fail expects; the price is that a function that
+returns one of those two itself is not told from a stack that was refused.
+
 ### Panics
 
 `shuttle.panic` is a std panic handler. When the panicking code runs on the

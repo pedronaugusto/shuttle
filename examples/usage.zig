@@ -9,6 +9,8 @@ pub fn main() !void {
     try jobs();
     try buffer();
     std.debug.assert(depth(3) == 3);
+    const leaf: Tree = .{};
+    std.debug.assert(try height(&.{ .left = &leaf }) == 2);
 }
 
 // --- README:usage ---
@@ -139,3 +141,20 @@ fn depth(limit: usize) usize {
     return 1 + depth(limit - 1);
 }
 // --- README:remaining ---
+
+// --- README:on-stack ---
+const Tree = struct { left: ?*const Tree = null, right: ?*const Tree = null };
+
+/// The height of a tree of any depth: where little stack is left, the walk
+/// goes on on another.
+fn height(tree: *const Tree) (shuttle.Stack.InitError || shuttle.Stack.ReachError)!usize {
+    if (shuttle.remaining()) |left| if (left.raw() < 32 * 1024) {
+        var stack = try shuttle.Stack.init(.{ .size = .fromRaw(1024 * 1024) });
+        defer stack.deinit();
+        return shuttle.onStack(&stack, height, .{tree});
+    };
+    const left = if (tree.left) |t| try height(t) else 0;
+    const right = if (tree.right) |t| try height(t) else 0;
+    return 1 + @max(left, right);
+}
+// --- README:on-stack ---

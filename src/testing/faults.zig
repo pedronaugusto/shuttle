@@ -35,6 +35,8 @@ const Case = struct { name: []const u8, run: *const fn () void, says: []const []
 const fatal = [_]Case{
     .{ .name = "uncaught", .run = uncaught, .says = &.{ "shuttle: a coroutine panicked: boom 7", "coroutine stack trace:", "the code that ran it panicked with it:", "panic: boom 7" } },
     .{ .name = "nested", .run = nestedUncaught, .says = &.{ "shuttle: a coroutine panicked: deep", "the coroutine that ran it panicked with it:", "the code that ran it panicked with it:" } },
+    .{ .name = "on-stack", .run = onStackUncaught, .says = &.{ "shuttle: a coroutine panicked: far 3", "the code that ran it panicked with it:", "panic: far 3" } },
+    .{ .name = "overflow-on-stack", .run = overflowOnStack, .says = &.{"shuttle: stack overflow in a coroutine"} },
     .{ .name = "overflow-coroutine", .run = overflowCoroutine, .says = &.{"shuttle: stack overflow in a coroutine"} },
     .{ .name = "overflow-context", .run = overflowContext, .says = &.{"shuttle: stack overflow"} },
     .{ .name = "overflow-guarded", .run = overflowGuarded, .says = &.{"shuttle: stack overflow in a coroutine"} },
@@ -58,6 +60,7 @@ pub fn main(init: std.process.Init) !void {
     try caught();
     try nestedCaught();
     try safetyCaught();
+    try onStackCaught();
     try movedCaught(movedBoom, false);
     try movedCaught(movedMiddle, true);
     const self = try std.process.executablePathAlloc(init.io, arena);
@@ -105,6 +108,30 @@ fn nestedCaught() !void {
         const p = g.co.panicked() orelse return error.NoPanic;
         const inner = p.cause orelse return error.NoCause;
         if (!std.mem.eql(u8, p.message(), "boom 9") or !std.mem.eql(u8, inner.message(), "boom 9")) return error.WrongMessage;
+        return;
+    };
+    return error.NoPanic;
+}
+
+fn far(n: u32) u32 {
+    if (n > 0) std.debug.panic("far {d}", .{n});
+    return n;
+}
+
+fn callFar(y: *Gen.Yielder, n: u32) error{Canceled}!void {
+    var stack = newStack(); // not released: a panic leaves this frame without running it
+    try y.yield(shuttle.onStack(&stack, far, .{n}) catch @panic("no stack"));
+}
+
+/// A panic in a function called on another stack goes on through the code that
+/// called it, to whoever ran that.
+fn onStackCaught() !void {
+    var g = try Gen.init(newStack(), callFar, .{@as(u32, 3)});
+    defer end(&g);
+    _ = g.co.tryNext({}) catch {
+        const p = g.co.panicked() orelse return error.NoPanic;
+        const inner = p.cause orelse return error.NoCause;
+        if (!std.mem.eql(u8, p.message(), "far 3") or !std.mem.eql(u8, inner.message(), "far 3")) return error.WrongMessage;
         return;
     };
     return error.NoPanic;
@@ -210,6 +237,16 @@ fn uncaught() void {
     var g = Gen.init(newStack(), boom, .{@as(u32, 7)}) catch @panic("no stack");
     _ = g.next() catch unreachable; // unreachable: the body fails only when canceled
     _ = g.next() catch unreachable; // unreachable: as above
+}
+
+fn onStackUncaught() void {
+    var stack = newStack();
+    _ = shuttle.onStack(&stack, far, .{@as(u32, 3)}) catch @panic("no stack");
+}
+
+fn overflowOnStack() void {
+    var stack = newStack();
+    std.mem.doNotOptimizeAway(shuttle.onStack(&stack, recurse, .{@as(u64, 1 << 20)}) catch @panic("no stack"));
 }
 
 fn deep(y: *Gen.Yielder, _: u32) error{Canceled}!void {

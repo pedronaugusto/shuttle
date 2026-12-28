@@ -246,6 +246,52 @@ pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: ty
     };
 }
 
+/// Calls `function` with `args` on `stack` and returns what it returns, as a
+/// call does: this code waits meanwhile, on the stack it is on. For a
+/// function that needs more stack than is left here (`shuttle.remaining`),
+/// or whose depth is not trusted with this one.
+///
+/// What a call gives the function it has: `args` by value, this thread and
+/// its thread-locals, and the task it is part of, so an `Io` call in it is
+/// canceled as one here is, and a coroutine whose code this is may yield
+/// from in there. Its errors come out of here beside those of making its
+/// first frame, `error.StackTooSmall` and `error.SystemResources`, which say
+/// nothing ran; a function with errors of those names is told apart from
+/// them only by what it writes.
+///
+/// It runs as a coroutine that does not yield. So an overflow of `stack` is
+/// named, and with `shuttle.panic` installed a panic in it is raised again
+/// here, its own trace printed first; `stack` then stays as the panic left
+/// it, what was held there held still. Without `shuttle.panic` the program's
+/// handler takes the panic where it is.
+///
+/// Nothing else may run on `stack` until this returns; then it is as it was
+/// and may be used again.
+pub fn onStack(stack: *Stack, comptime function: anytype, args: anytype) OnStack(@TypeOf(@call(.auto, function, args))) {
+    const Args = @TypeOf(args);
+    const Return = @TypeOf(@call(.auto, function, args));
+    const Call = Coroutine(void, void, Return);
+    const body = struct {
+        fn run(_: *Call.Yielder, _: void, a: Args) Return {
+            return @call(.auto, function, a);
+        }
+    }.run;
+    const call = try Call.init(stack.*, body, .{args});
+    const result = call.next({}).returned;
+    stack.* = call.deinit();
+    return result;
+}
+
+/// What `onStack` returns for a function that returns `Return`: the
+/// function's errors and those of making its first frame, in one set.
+pub fn OnStack(comptime Return: type) type {
+    return switch (@typeInfo(Return)) {
+        .error_union => |e| (Stack.ReachError || e.error_set)!e.payload,
+        .noreturn => @compileError("onStack calls a function that returns: one that does not is a context's entry"),
+        else => Stack.ReachError!Return,
+    };
+}
+
 /// The panic handler that hands a coroutine's panic to the code that ran
 /// it. Elsewhere it is std's, after the traces of the coroutines a panic
 /// came up through.

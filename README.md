@@ -202,6 +202,30 @@ fn depth(limit: usize) usize {
 ```
 <!-- END GENERATED -->
 
+A function can be called on another stack: it returns its value or its error
+as any call does, so a deep recursion goes on where there is room:
+
+<!-- BEGIN GENERATED zig build docs -- on-stack -->
+```zig
+const shuttle = @import("shuttle");
+
+const Tree = struct { left: ?*const Tree = null, right: ?*const Tree = null };
+
+/// The height of a tree of any depth: where little stack is left, the walk
+/// goes on on another.
+fn height(tree: *const Tree) (shuttle.Stack.InitError || shuttle.Stack.ReachError)!usize {
+    if (shuttle.remaining()) |left| if (left.raw() < 32 * 1024) {
+        var stack = try shuttle.Stack.init(.{ .size = .fromRaw(1024 * 1024) });
+        defer stack.deinit();
+        return shuttle.onStack(&stack, height, .{tree});
+    };
+    const left = if (tree.left) |t| try height(t) else 0;
+    const right = if (tree.right) |t| try height(t) else 0;
+    return 1 + @max(left, right);
+}
+```
+<!-- END GENERATED -->
+
 A coroutine's panic is handed to the code that ran it, and a stack overflow
 is named, once the program's root installs shuttle's handlers:
 
@@ -263,6 +287,7 @@ its `try` unwinds it through its defers.
 | `Panic` | A coroutine's panic: `message()`, `returnAddresses()`, `cause`, `raise()` |
 | `panic`, `handleSegfault` | The handlers a program's root installs |
 | `overflow.diagnose(address, context)` | Whether a fault is a stack overflow, and on whose stack |
+| `onStack(&stack, function, args)` | Calls `function` on `stack` and returns what it returns, with `error.StackTooSmall` and `error.SystemResources` beside its own errors. A cancel, a yield and a panic pass through it as through a call |
 | `remaining()`, `stack.remaining()` | Bytes the running code has left of its stack: a coroutine's, or a thread's own on Linux, Darwin, Windows and (with libc) FreeBSD, else null; of the stack a context was made on, for its own code |
 | `supported` | Whether shuttle switches contexts on this target |
 

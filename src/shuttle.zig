@@ -6,6 +6,7 @@
 //!   context that switched only once it is saved.
 //! - `Coroutine` and `Generator`: typed values both ways, a panic handed to
 //!   the resumer, cancellation that runs the body's defers.
+//! - `onStack`: a function called on another stack, which returns as a call.
 //! - `remaining`: how much stack the running code has left.
 //! - `panic` and `handleSegfault`: the handlers that hand a panic over and
 //!   name a stack overflow.
@@ -17,6 +18,7 @@ pub const Pool = @import("Pool.zig");
 pub const handoff = @import("handoff.zig");
 pub const Coroutine = @import("coroutine.zig").Coroutine;
 pub const Generator = @import("generator.zig").Generator;
+pub const onStack = @import("coroutine.zig").onStack;
 pub const Panic = @import("Panic.zig");
 
 /// The panic handler that hands a coroutine's panic to the code that ran
