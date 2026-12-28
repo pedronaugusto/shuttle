@@ -7,6 +7,7 @@ pub fn main() !void {
     try generator();
     try context();
     try jobs();
+    try buffer();
 }
 
 // --- README:usage ---
@@ -115,3 +116,16 @@ fn jobs() !void {
     pool.give(job.stack);
 }
 // --- README:jobs ---
+
+// --- README:buffer ---
+var memory: [64 * 1024]u8 = undefined;
+
+fn buffer() !void {
+    const stack = try shuttle.Stack.initBuffer(&memory); // no guard: an overflow is not noticed
+    const co = try Sum.init(stack, sum, .{});
+    std.debug.assert(co.next(5).yielded == 5);
+    std.debug.assert(try co.next(0).returned == 5);
+    var s = co.deinit();
+    s.deinit(); // the memory stays yours
+}
+// --- README:buffer ---

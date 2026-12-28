@@ -10,9 +10,13 @@
 //! thread information block's bounds on the running stack. The guard below
 //! the stack is never committed: a fault there is a stack overflow.
 //!
+//! `initBuffer` makes one of the caller's own memory instead: nothing is
+//! reserved and nothing guards it.
+//!
 //! A `Stack` is a value: copying it copies the description, not the
 //! memory. Its memory is released by `deinit` when it was made by `init`,
-//! or given back with `Pool.give` when a pool handed it out.
+//! or given back with `Pool.give` when a pool handed it out; a buffer stays
+//! its owner's.
 const Stack = @This();
 
 const builtin = @import("builtin");
@@ -25,7 +29,8 @@ pub const Bytes = aegis.units.Bytes(usize);
 
 const is_windows = builtin.target.os.tag == .windows;
 
-/// The lowest byte of the reservation: the guard starts here.
+/// The lowest byte of the reservation: the guard starts here. `bottom` on a
+/// stack in the caller's memory, which has no guard.
 base: usize,
 /// The lowest usable byte, just above the guard.
 bottom: usize,
@@ -82,12 +87,45 @@ pub fn init(options: Options) InitError!Stack {
     return s;
 }
 
-/// Releases a stack made by `init`. Nothing may run on it.
+/// A stack in `buffer`, memory of the caller's: a static array, part of an
+/// arena, a mapping made some other way. Its ends are rounded inwards to 16
+/// bytes, and on Windows its start to a page. The buffer is the stack's
+/// until `deinit`, which leaves it to the caller.
+///
+/// **Nothing guards it.** Code that runs off its end writes over whatever
+/// lies below the buffer, and nothing notices: not the switch, not the
+/// system, not the segfault handler. So a buffer is for code whose depth is
+/// known. A caller that maps the memory itself can keep a page below the
+/// buffer that faults on any access; the handler then names the overflow
+/// (`overflow.handleSegfault`), as one beside the stack pointer.
+///
+/// The memory must be readable and writable whole (on Windows committed:
+/// the system grows no buffer), and on OpenBSD mapped as a stack, which it
+/// asks of any memory a stack pointer points into.
+pub fn initBuffer(buffer: []u8) ReachError!Stack {
+    const edge = if (is_windows) memory.pageSize() else 16;
+    if (buffer.len < 2 * edge) return error.StackTooSmall;
+    const start = @intFromPtr(buffer.ptr); // safe: an address, kept as a number to lay the stack out
+    const bottom = std.mem.alignForward(usize, start, edge);
+    const top = std.mem.alignBackward(usize, start + buffer.len, 16);
+    var s: Stack = .{ .base = bottom, .bottom = bottom, .top = top, .end = top, .limit = bottom };
+    s.shadow = try native.shadowFor(top - bottom);
+    s.register();
+    return s;
+}
+
+/// Whether the stack is the caller's memory: every other has a guard.
+pub fn inBuffer(s: *const Stack) bool {
+    return s.base == s.bottom;
+}
+
+/// Releases a stack made by `init`, and lets go of a buffer. Nothing may
+/// run on it.
 pub fn deinit(s: *Stack) void {
     aegis.assert.invariant(s.slot == null, "s.slot == null"); // a pool's stack goes back with Pool.give
     s.unregister();
     native.releaseShadow(s.shadow, s.end - s.bottom);
-    memory.release(memory.pages(s.base, s.end));
+    if (!s.inBuffer()) memory.release(memory.pages(s.base, s.end));
     s.* = undefined;
 }
 
@@ -166,7 +204,7 @@ pub const ReachError = error{
 /// written by the thread making the context, are committed here.
 pub fn reach(s: *Stack, low: usize) ReachError!void {
     if (low < s.bottom) return error.StackTooSmall;
-    if (!is_windows) return;
+    if (!is_windows or s.inBuffer()) return;
     const page = memory.pageSize();
     const want = std.mem.alignBackward(usize, low, page);
     if (want >= s.limit) return;
@@ -227,7 +265,7 @@ pub fn contains(s: *const Stack, address: usize) bool {
 }
 
 /// Whether `address` lies in the guard below the stack: an access there is
-/// a stack overflow.
+/// a stack overflow. Never of a buffer's stack, which has none.
 pub fn guards(s: *const Stack, address: usize) bool {
     return address >= s.base and address < s.bottom;
 }
@@ -235,8 +273,9 @@ pub fn guards(s: *const Stack, address: usize) bool {
 /// Gives the pages of the stack below `keep_from` back to the system: a
 /// stack that once ran deep stops holding the memory. Nothing may run on
 /// the stack below `keep_from`. Not on Windows, whose stacks grow only
-/// through their guard page.
+/// through their guard page, nor for a buffer, whose pages are its owner's.
 pub fn discard(s: *const Stack, keep_from: usize) void {
+    if (s.inBuffer()) return;
     const high = std.mem.alignBackward(usize, @min(keep_from, s.end), memory.pageSize());
     if (high <= s.bottom) return;
     // Pages the system did not take stay usable: the stack is as it was.

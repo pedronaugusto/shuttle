@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `Stack.initBuffer` makes a stack in the caller's own memory. It has no guard, so an overflow writes over what lies below it. `Stack.inBuffer` says whether a stack is one.
+
 ### Changed
 
 - Requires Zig 0.17.1 (`minimum_zig_version`).

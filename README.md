@@ -164,6 +164,28 @@ fn jobs() !void {
 ```
 <!-- END GENERATED -->
 
+A stack may also be memory of your own, where address space cannot be
+reserved or a program wants every byte placed. Nothing guards it: code that
+runs off its end writes over what lies below it, so it is for code whose
+depth is known:
+
+<!-- BEGIN GENERATED zig build docs -- buffer -->
+```zig
+const shuttle = @import("shuttle");
+
+var memory: [64 * 1024]u8 = undefined;
+
+fn buffer() !void {
+    const stack = try shuttle.Stack.initBuffer(&memory); // no guard: an overflow is not noticed
+    const co = try Sum.init(stack, sum, .{});
+    std.debug.assert(co.next(5).yielded == 5);
+    std.debug.assert(try co.next(0).returned == 5);
+    var s = co.deinit();
+    s.deinit(); // the memory stays yours
+}
+```
+<!-- END GENERATED -->
+
 A coroutine's panic is handed to the code that ran it, and a stack overflow
 is named, once the program's root installs shuttle's handlers:
 
@@ -210,6 +232,7 @@ its `try` unwinds it through its defers.
 | Call | Does |
 |---|---|
 | `Stack.init(.{ .size, .guard, .commit })`, `stack.deinit()` | A stack of its own: usable bytes, a guard below them, and on Windows what is committed at first |
+| `Stack.initBuffer(memory)`, `stack.inBuffer()` | A stack in the caller's memory, with no guard: an overflow writes over what lies below it. `deinit` leaves the memory to its owner; whether a stack is one |
 | `stack.carve(T)`, `stack.carveBytes(len, alignment)`, `stack.discard(keep_from)`, `stack.usable()` | Takes a `T`, or bytes of a size known only at run time, from the top for what lives as long as the stack; gives pages below a point back to the system; the usable bytes, for code that reads or fills a stack nothing runs on |
 | `Pool.init(gpa, .{ .classes, .guard, .commit })`, `pool.deinit()` | Stacks in size classes, their address space reserved at once; each made usable the first time it is handed out |
 | `pool.take(size)`, `pool.give(stack)` | The smallest class that fits and has a stack free, or null, or `error.SystemResources` when the system refused to make a fresh one usable; a stack back. Any thread |

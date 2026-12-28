@@ -19,7 +19,7 @@ under `src/`.
 |---|---|
 | Platform | `memory.zig` reserves, commits, guards and releases address space; `teb.zig` reads and writes the Windows thread information block's stack fields; `sanitizer.zig` is ThreadSanitizer's fiber interface; `arch/x86_64.zig`, `arch/aarch64.zig` and `arch/riscv64.zig` own each architecture's switch, control state, first frame and trampoline. |
 | The switch | `arch.zig` picks this architecture's. |
-| Traces and stacks | `trace.zig` walks frame records inside given bounds; `Stack.zig` owns one stack: its layout, guard, Windows commit and Valgrind registration. |
+| Traces and stacks | `trace.zig` walks frame records inside given bounds; `Stack.zig` owns one stack, of its own reservation or in the caller's memory: its layout, guard, Windows commit and Valgrind registration. |
 | Pools and contexts | `Pool.zig` owns size classes of stacks in one reservation, their free lists, which stacks have been made usable, and their Valgrind registrations for the pool's life; `Context.zig` owns a context's saved state and `switchTo`. A context is what a switch saves and no more (registers; what its code runs inside; the message type its switches carry; on Windows the stack bounds; under ThreadSanitizer the fiber): the stack it runs on is its maker's, and `init`, `deinit` and the traces are given it, so a scheduler that keeps thousands of contexts keeps only a stack's number beside each (`Pool.number`, `Pool.stackOf`). |
 | Handoff and panics | `handoff.zig` owns the switch whose other side finishes it; `Panic.zig` owns a coroutine's recorded panic and its printing. |
 | Coroutines | `coroutine.zig` owns `Coroutine`, the thread's running coroutine and the panic handler. |
@@ -143,6 +143,26 @@ system refuses (`error.SystemResources`) leaves a stack that still grows.
 
 Zig emits no stack probes on aarch64, nor on x86_64 in ReleaseFast: a frame
 larger than the guard can step over it. `Options.guard` makes it larger.
+
+### Stacks in the caller's memory
+
+`Stack.initBuffer` lays a stack in memory the caller has: its ends rounded
+inwards to 16 bytes, no guard, nothing committed or released. It is the same
+`Stack`, so contexts, coroutines and carving take it as any other; a stack
+whose base is its bottom has no guard, and that is all that tells it apart.
+Its pages are never given back (`discard` does nothing), as they are not
+shuttle's.
+
+There is no check that finds an overflow of it. The switch compares nothing
+(it would cost every switch, and find an overflow only after the damage), so
+the documentation says what happens instead: what lies below is overwritten.
+A caller with its own mapping can keep a page there that faults, and the
+segfault handler names the overflow by the stack pointer beside it.
+
+On Windows the bounds a switch installs say the stack is committed whole and
+ends at the buffer, so the system never tries to grow it into its neighbour's
+memory. Its start is rounded up to a page there, since stack probes step from
+the lowest committed byte a page at a time.
 
 ### Pools
 

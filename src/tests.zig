@@ -7,4 +7,5 @@ test {
     _ = @import("property_test.zig");
     _ = @import("shadow_test.zig");
     _ = @import("guard_test.zig");
+    _ = @import("buffer_test.zig");
 }
