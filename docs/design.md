@@ -17,13 +17,13 @@ under `src/`.
 
 | Layer | Files and responsibility |
 |---|---|
-| Platform | `memory.zig` reserves, commits, guards and releases address space; `teb.zig` reads and writes the Windows thread information block's stack fields; `sanitizer.zig` is ThreadSanitizer's fiber interface; `arch/x86_64.zig`, `arch/aarch64.zig` and `arch/riscv64.zig` own each architecture's switch, control state, first frame and trampoline. |
+| Platform | `memory.zig` reserves, commits, guards and releases address space; `teb.zig` reads and writes the Windows thread information block's stack fields; `thread_stack.zig` finds where the running thread's own stack lies; `sanitizer.zig` is ThreadSanitizer's fiber interface; `arch/x86_64.zig`, `arch/aarch64.zig` and `arch/riscv64.zig` own each architecture's switch, control state, first frame and trampoline. |
 | The switch | `arch.zig` picks this architecture's. |
 | Traces and stacks | `trace.zig` walks frame records inside given bounds; `Stack.zig` owns one stack, of its own reservation or in the caller's memory: its layout, guard, Windows commit and Valgrind registration. |
 | Pools and contexts | `Pool.zig` owns size classes of stacks in one reservation, their free lists, which stacks have been made usable, and their Valgrind registrations for the pool's life; `Context.zig` owns a context's saved state and `switchTo`. A context is what a switch saves and no more (registers; what its code runs inside; the message type its switches carry; on Windows the stack bounds; under ThreadSanitizer the fiber): the stack it runs on is its maker's, and `init`, `deinit` and the traces are given it, so a scheduler that keeps thousands of contexts keeps only a stack's number beside each (`Pool.number`, `Pool.stackOf`). |
 | Handoff and panics | `handoff.zig` owns the switch whose other side finishes it; `Panic.zig` owns a coroutine's recorded panic and its printing. |
 | Coroutines | `coroutine.zig` owns `Coroutine`, the thread's running coroutine and the panic handler. |
-| Generators and overflows | `generator.zig` wraps a coroutine as an iterator; `overflow.zig` names a stack overflow. |
+| Generators, overflows and the running code | `generator.zig` wraps a coroutine as an iterator; `overflow.zig` names a stack overflow; `running.zig` answers for the stack the running code is on. |
 | Public | `shuttle.zig`. |
 
 ## The switch
@@ -163,6 +163,35 @@ On Windows the bounds a switch installs say the stack is committed whole and
 ends at the buffer, so the system never tries to grow it into its neighbour's
 memory. Its start is rounded up to a page there, since stack probes step from
 the lowest committed byte a page at a time.
+
+### How much is left
+
+`remaining` is the distance from the stack pointer to the lowest byte the
+running code may reach. A coroutine's stack is known (`current`), so there it
+is a subtraction. A thread's own stack is nobody's `Stack`, and each system
+says where it lies in its own way (`thread_stack.zig`):
+
+| System | Asked of |
+|---|---|
+| Windows | the thread information block, which a switch keeps on the running stack: so it is known in a plain context too |
+| Darwin | `pthread_get_stackaddr_np`, `pthread_get_stacksize_np` |
+| FreeBSD, with libc | `pthread_attr_get_np` |
+| Linux, a thread libc made | `pthread_getattr_np` |
+| Linux, any other thread | the mapping in `/proc/self/maps` that holds the thread's thread-local storage, which std lays above the stack, over a guard no mapping merges with |
+| Linux, the main thread | the mapping named `[stack]`, grown to `RLIMIT_STACK` and no nearer the mapping below than the kernel lets it |
+| NetBSD, OpenBSD and others | not known |
+
+musl's `pthread_getattr_np` gives a main thread only what it has grown to,
+which would be kept and wrong a page later, so the main thread is measured the
+same way with every libc. The answer is kept for the thread, in a thread-local
+read through a function that is not inlined. An answer that does not hold the
+stack pointer is not used: on a signal handler's stack, or a plain context's,
+the result is null and not another stack's. A context does not keep its stack,
+so its maker's `Stack` answers for it.
+
+On Windows an overflow is raised when the lowest page but one is touched, so
+what is left ends above it. The mapping text is parsed as it is read, half a
+KiB at a time, as whoever asks may have little stack left.
 
 ### Pools
 

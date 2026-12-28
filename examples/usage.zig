@@ -8,6 +8,7 @@ pub fn main() !void {
     try context();
     try jobs();
     try buffer();
+    std.debug.assert(depth(3) == 3);
 }
 
 // --- README:usage ---
@@ -129,3 +130,12 @@ fn buffer() !void {
     s.deinit(); // the memory stays yours
 }
 // --- README:buffer ---
+
+// --- README:remaining ---
+/// How deep the recursion went: to `limit`, or as far as the stack allows.
+fn depth(limit: usize) usize {
+    if (limit == 0) return 0;
+    if (shuttle.remaining()) |left| if (left.raw() < 16 * 1024) return 0;
+    return 1 + depth(limit - 1);
+}
+// --- README:remaining ---

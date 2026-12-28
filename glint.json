@@ -41,6 +41,14 @@
       "reason": "the Windows thread information block's stack bounds, read and written at the offsets the system keeps them, which a switch moves to the stack it runs next"
     },
     {
+      "file": "src/thread_stack.zig",
+      "rules": [
+        "A009",
+        "P007"
+      ],
+      "reason": "where a thread's own stack lies: pthread's calls for it, declared as each system documents them, and Linux's /proc/self/maps, read a piece at a time into a parser that takes any bytes"
+    },
+    {
       "file": "src/Stack.zig",
       "rules": [
         "P007"

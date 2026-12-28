@@ -8,4 +8,6 @@ test {
     _ = @import("shadow_test.zig");
     _ = @import("guard_test.zig");
     _ = @import("buffer_test.zig");
+    _ = @import("running_test.zig");
+    _ = @import("thread_stack_test.zig");
 }

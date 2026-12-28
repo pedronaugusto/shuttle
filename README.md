@@ -186,6 +186,22 @@ fn buffer() !void {
 ```
 <!-- END GENERATED -->
 
+Code can ask how much of its stack is left, in a coroutine and on a thread's
+own stack, so a recursion stops before it overflows:
+
+<!-- BEGIN GENERATED zig build docs -- remaining -->
+```zig
+const shuttle = @import("shuttle");
+
+/// How deep the recursion went: to `limit`, or as far as the stack allows.
+fn depth(limit: usize) usize {
+    if (limit == 0) return 0;
+    if (shuttle.remaining()) |left| if (left.raw() < 16 * 1024) return 0;
+    return 1 + depth(limit - 1);
+}
+```
+<!-- END GENERATED -->
+
 A coroutine's panic is handed to the code that ran it, and a stack overflow
 is named, once the program's root installs shuttle's handlers:
 
@@ -247,6 +263,7 @@ its `try` unwinds it through its defers.
 | `Panic` | A coroutine's panic: `message()`, `returnAddresses()`, `cause`, `raise()` |
 | `panic`, `handleSegfault` | The handlers a program's root installs |
 | `overflow.diagnose(address, context)` | Whether a fault is a stack overflow, and on whose stack |
+| `remaining()`, `stack.remaining()` | Bytes the running code has left of its stack: a coroutine's, or a thread's own on Linux, Darwin, Windows and (with libc) FreeBSD, else null; of the stack a context was made on, for its own code |
 | `supported` | Whether shuttle switches contexts on this target |
 
 ## Scope

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `Stack.initBuffer` makes a stack in the caller's own memory. It has no guard, so an overflow writes over what lies below it. `Stack.inBuffer` says whether a stack is one.
+- `remaining` says how much of its stack the running code has left, in a coroutine and on a thread's own stack (Linux, Darwin, Windows, and FreeBSD in a program that links libc), and `Stack.remaining` how much of a given stack.
 
 ### Changed
 

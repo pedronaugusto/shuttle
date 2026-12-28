@@ -24,6 +24,7 @@ const std = @import("std");
 const aegis = @import("aegis");
 const memory = @import("memory.zig");
 const native = @import("arch.zig").native;
+const trace = @import("trace.zig");
 
 pub const Bytes = aegis.units.Bytes(usize);
 
@@ -268,6 +269,17 @@ pub fn contains(s: *const Stack, address: usize) bool {
 /// a stack overflow. Never of a buffer's stack, which has none.
 pub fn guards(s: *const Stack, address: usize) bool {
     return address >= s.base and address < s.bottom;
+}
+
+/// How many bytes the running code may still use of the stack before it
+/// overflows; null when it does not run on it. For code on a context made
+/// with `Context.init`: a coroutine, and a thread, ask `shuttle.remaining`.
+pub noinline fn remaining(s: *const Stack) ?Bytes {
+    const sp = trace.stackPointer();
+    if (!s.contains(sp)) return null;
+    // Windows raises an overflow when the lowest page is touched.
+    const lowest = if (is_windows and !s.inBuffer()) s.bottom + memory.pageSize() else s.bottom;
+    return .fromRaw(sp -| lowest);
 }
 
 /// Gives the pages of the stack below `keep_from` back to the system: a

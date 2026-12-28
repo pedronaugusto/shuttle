@@ -6,6 +6,7 @@
 //!   context that switched only once it is saved.
 //! - `Coroutine` and `Generator`: typed values both ways, a panic handed to
 //!   the resumer, cancellation that runs the body's defers.
+//! - `remaining`: how much stack the running code has left.
 //! - `panic` and `handleSegfault`: the handlers that hand a panic over and
 //!   name a stack overflow.
 const std = @import("std");
@@ -25,6 +26,10 @@ pub const panic = std.debug.FullPanic(@import("coroutine.zig").handlePanic);
 /// The segfault handler that names a stack overflow; see `overflow`.
 pub const handleSegfault = overflow.handleSegfault;
 pub const overflow = @import("overflow.zig");
+
+/// How much is left of the stack the running code is on: a coroutine's, or
+/// the thread's own.
+pub const remaining = @import("running.zig").remaining;
 
 /// Whether shuttle switches contexts on this target.
 pub const supported = @import("arch.zig").supported;
