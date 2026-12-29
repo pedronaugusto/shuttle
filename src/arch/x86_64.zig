@@ -491,14 +491,26 @@ pub fn trampoline() callconv(.naked) noreturn {
 /// stack pointer, frame pointer and resume address from there: its frame ends
 /// just past them.
 pub fn trampolineUnder() callconv(.naked) noreturn {
-    asm volatile (
-        \\ .cfi_def_cfa %%rbp, 16
-        \\ .cfi_offset %%rip, -8
-        \\ .cfi_offset %%rbp, -16
-        \\ .cfi_offset %%rsp, -24
-        \\
-    ++ call_entry);
+    asm volatile (caller_frame ++ call_entry);
 }
+
+/// The unwind table's rows for `trampolineUnder`. Zig's own backend reads an
+/// unwind directive's operands in the order of an instruction, the number
+/// first; LLVM reads them as the assembler's manual has them. Both write the
+/// same table.
+const caller_frame = if (builtin.zig_backend == .stage2_x86_64)
+    \\ .cfi_def_cfa $16, %%rbp
+    \\ .cfi_offset $-8, %%rip
+    \\ .cfi_offset $-16, %%rbp
+    \\ .cfi_offset $-24, %%rsp
+    \\
+else
+    \\ .cfi_def_cfa %%rbp, 16
+    \\ .cfi_offset %%rip, -8
+    \\ .cfi_offset %%rbp, -16
+    \\ .cfi_offset %%rsp, -24
+    \\
+;
 
 /// The frame record a walk follows: [fp] the caller's frame pointer,
 /// [fp + 8] the return address.

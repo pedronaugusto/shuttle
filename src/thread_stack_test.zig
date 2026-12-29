@@ -1,6 +1,5 @@
 //! Linux's text of a process's mappings, read in pieces of every length and
 //! on any bytes, on every system.
-const builtin = @import("builtin");
 const std = @import("std");
 const shakedown = @import("shakedown");
 const thread_stack = @import("thread_stack.zig");
