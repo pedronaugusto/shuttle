@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - `Stack.initBuffer` makes a stack in the caller's own memory. It has no guard, so an overflow writes over what lies below it. `Stack.inBuffer` says whether a stack is one.
@@ -20,6 +22,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Context.trace` of a suspended context is no longer empty on Windows x64.
 - Requires Zig 0.17.1 (`minimum_zig_version`).
 - Every name a module exports has a doc comment.
+- Pins aegis 0.7.0.
 
 ## [0.7.0] - 2026-12-25
 
