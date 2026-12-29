@@ -83,7 +83,9 @@ test "on a thread's own stack, what is left is within the size the thread was ma
     // A system may round the size up, and libc keep a thread's record in it. Windows commits the size, and reserves what
     // the program's header says where that is more.
     const most = if (is_windows) @max(size, std.Thread.SpawnConfig.default_stack_size) else size;
-    try std.testing.expect(left <= most + 128 * 1024 and left > size - 256 * 1024);
+    // On Linux the thread's own storage lies in its stack, and ThreadSanitizer keeps 258 KiB there.
+    const taken = if (builtin.sanitize_thread) 512 * 1024 else 256 * 1024;
+    try std.testing.expect(left <= most + 128 * 1024 and left > size - taken);
 }
 
 test "on the main thread, what is left falls as it is used, and is asked of the thread's stack from a coroutine too" {
