@@ -5,6 +5,8 @@ pub const layers: []const gantry.rules.Layer = &.{
     .{ .name = "platform", .patterns = &.{
         "src/memory.zig",
         "src/teb.zig",
+        "src/thread_stack.zig",
+        "src/unwind.zig",
         "src/sanitizer.zig",
         "src/arch/x86_64.zig",
         "src/arch/aarch64.zig",
@@ -27,6 +29,7 @@ pub const layers: []const gantry.rules.Layer = &.{
     .{ .name = "generators and overflows", .patterns = &.{
         "src/generator.zig",
         "src/overflow.zig",
+        "src/running.zig",
     } },
     .{ .name = "public", .patterns = &.{"src/shuttle.zig"} },
 };

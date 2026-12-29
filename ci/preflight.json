@@ -36,6 +36,34 @@
       "imports": [
         "shuttle"
       ]
+    },
+    "zig build docs -- buffer": {
+      "source": "examples/usage.zig",
+      "region": "buffer",
+      "imports": [
+        "shuttle"
+      ]
+    },
+    "zig build docs -- remaining": {
+      "source": "examples/usage.zig",
+      "region": "remaining",
+      "imports": [
+        "shuttle"
+      ]
+    },
+    "zig build docs -- on-stack": {
+      "source": "examples/usage.zig",
+      "region": "on-stack",
+      "imports": [
+        "shuttle"
+      ]
+    },
+    "zig build docs -- backtrace": {
+      "source": "examples/usage.zig",
+      "region": "backtrace",
+      "imports": [
+        "shuttle"
+      ]
     }
   }
 }
