@@ -186,8 +186,8 @@ pub const first_frame = 16;
 
 /// The registers that start `entry(arg, message)` with its first frame below
 /// `top` (16-aligned): [sp] the argument, [sp + 8] the entry; ra zero, and
-/// s0 `link`: zero for none, or under `trampolineUnder` the frame record of the
-/// code that resumes the context (`recordOf`).
+/// s0 `link`: zero for none, or under `trampolineUnder`, which says the code
+/// that resumes the context called it, that code's frame record (`recordOf`).
 /// The trampoline calls the entry, and its unwind table says nothing called
 /// it.
 pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, link: usize, _: Shadow) Registers {

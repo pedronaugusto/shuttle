@@ -232,10 +232,10 @@ A stack trace taken in a coroutine goes on into the code that runs it:
 ```zig
 const shuttle = @import("shuttle");
 
-const Traced = shuttle.Coroutine([]usize, []usize, void);
+const Traced = shuttle.Coroutine([]usize, []usize, error{Canceled}!void);
 
-fn traceHere(y: *Traced.Yielder, into: []usize) void {
-    _ = y.yield(shuttle.backtrace(into)) catch return; // this function, then who runs it
+fn traceHere(y: *Traced.Yielder, into: []usize) error{Canceled}!void {
+    _ = try y.yield(shuttle.backtrace(into)); // this function, then who runs it
 }
 
 fn traced() !void {

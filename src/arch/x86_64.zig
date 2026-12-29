@@ -71,7 +71,7 @@ pub const shadow_stacks = builtin.target.os.tag == .linux and builtin.zig_backen
 /// restore token just below it. Zero for none.
 pub const Shadow = if (shadow_stacks) struct { end: usize = 0, ssp: usize = 0 } else struct {};
 
-/// A shadow stack for a stack of `usable` bytes (whole pages) when the
+/// A shadow stack for a stack of `usable` bytes (a multiple of 16) when the
 /// running thread has one, else none: as large as the stack, which no chain
 /// of calls on it outgrows, committed only as calls reach it, and with a
 /// restore token in its top word for a switch to take (`map_shadow_stack`,
@@ -89,7 +89,8 @@ pub fn shadowFor(usable: usize) error{SystemResources}!Shadow {
 /// Releases a shadow stack `shadowFor` made for a stack of `usable` bytes.
 pub fn releaseShadow(shadow: Shadow, usable: usize) void {
     if (!shadow_stacks or shadow.end == 0) return;
-    // Unmapping a whole mapping this process made cannot fail.
+    // Unmapping a whole mapping this process made cannot fail; the system
+    // rounds the length up to the pages it mapped.
     _ = std.os.linux.munmap(@ptrFromInt(shadow.end - usable), usable);
 }
 
@@ -415,11 +416,11 @@ pub const first_frame = 48;
 /// outermost frame and its unwind table says nothing called it; the frame
 /// is the argument, the entry and the end of the shadow stack (zero for
 /// none). `link` is what rbp holds then, zero for none: under
-/// `trampolineUnder` the frame record of the code that resumes the context
-/// (`recordOf`). On Windows, whose unwinder reads no such table here, it jumps in
-/// with a zero return address, which ends a walk; rsp is then 8 mod 16 as
-/// after a call, with the 32 bytes of home space above the return address
-/// the callee may write.
+/// `trampolineUnder`, which says the code that resumes the context called it,
+/// that code's frame record (`recordOf`). On Windows, whose unwinder reads no
+/// such table here, the trampoline jumps in with a zero return address, which
+/// ends a walk; rsp is then 8 mod 16 as after a call, with the 32 bytes of
+/// home space above the return address the callee may write.
 pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, link: usize, shadow: Shadow) Registers {
     const sp = if (is_windows) top - first_frame + 8 else top - 32;
     const slots: [*]usize = @ptrFromInt(sp);

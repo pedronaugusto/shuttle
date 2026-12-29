@@ -10,7 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `Stack.initBuffer` makes a stack in the caller's own memory. It has no guard, so an overflow writes over what lies below it. `Stack.inBuffer` says whether a stack is one.
 - `onStack` calls a function on another stack and returns its value or its error, as a call does.
-- `backtrace` and `backtraceFrom` give the running code's return addresses through the coroutine it is in to the code that runs it, on every system.
+- `backtrace` and `backtraceFrom` give the running code's return addresses through the coroutine it is in to the code that runs it, on Windows too, where the system's unwinder stops at the stack's bounds.
 - `Context.initUnder` makes a context whose caller, to a trace, is the code that resumes it.
 - `remaining` says how much of its stack the running code has left, in a coroutine and on a thread's own stack (Linux, Darwin, Windows, and FreeBSD in a program that links libc), and `Stack.remaining` how much of a given stack.
 

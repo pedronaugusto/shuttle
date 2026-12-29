@@ -155,10 +155,10 @@ pub fn init(stack: *Stack, comptime Arg: type, comptime Message: type, entry: En
 /// As `init`, for a context whose code is called by the code that resumes it:
 /// every switch to it must save the code it leaves in `resumer`, which stays
 /// where it is until the context ends. Carve it from `stack` (`Stack.carve`)
-/// before this: a walk by frame records goes only to higher addresses. A trace taken on the context's stack
-/// then goes on from its first frame into the code saved there, by its frame
-/// records and by its unwind table alike, whichever code that is at the time.
-/// `trace` still ends at the first frame.
+/// before this: a walk by frame records goes only to higher addresses. A trace
+/// taken on the context's stack then goes on from its first frame into the
+/// code saved there, by its frame records and by its unwind table alike,
+/// whichever code that is at the time. `trace` still ends at the first frame.
 ///
 /// A switch costs what it did: the registers it saves in `resumer` are laid
 /// out as a frame record. On Windows the first frame ends a trace, as after

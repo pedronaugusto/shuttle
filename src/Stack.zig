@@ -195,7 +195,8 @@ pub const ReachError = error{
     /// The stack has not the bytes asked for: a larger one may.
     StackTooSmall,
     /// Windows: the system refused to commit them. The stack is as it was
-    /// and may be used, or asked again.
+    /// and may be used, or asked again. From `initBuffer` on Linux: it
+    /// refused the shadow stack a thread that has one needs.
     SystemResources,
 };
 

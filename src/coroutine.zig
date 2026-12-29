@@ -272,10 +272,12 @@ pub fn Coroutine(comptime Input: type, comptime Yield: type, comptime Return: ty
 /// them only by what it writes.
 ///
 /// It runs as a coroutine that does not yield. So a trace taken in it goes on
-/// into this code (`shuttle.backtrace`), an overflow of `stack` is named, and with `shuttle.panic` installed a panic in it is raised again
-/// here, its own trace printed first; `stack` then stays as the panic left
-/// it, what was held there held still. Without `shuttle.panic` the program's
-/// handler takes the panic where it is.
+/// into this code (`shuttle.backtrace`), and with `shuttle.handleSegfault`
+/// installed an overflow of `stack` is named, where it has a guard. With
+/// `shuttle.panic` installed a panic in it is raised again here, its own trace
+/// printed first; `stack` then stays as the panic left it, what was held there
+/// held still. Without `shuttle.panic` the program's handler takes the panic
+/// where it is.
 ///
 /// Nothing else may run on `stack` until this returns; then it is as it was
 /// and may be used again.

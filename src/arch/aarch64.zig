@@ -249,10 +249,11 @@ pub const first_frame = 16;
 
 /// The registers that start `entry(arg, message)` with its first frame below
 /// `top` (16-aligned): [sp] the argument, [sp + 8] the entry. x30 is zero, and
-/// x29 `link`: zero for none, or under `trampolineUnder` the frame record of
-/// the code that resumes the context (`recordOf`). Outside Windows the trampoline calls the entry, and its unwind table
-/// says nothing called it; on Windows it branches in with x30 zero, which
-/// ends a walk there.
+/// x29 `link`: zero for none, or under `trampolineUnder`, which says the code
+/// that resumes the context called it, that code's frame record (`recordOf`).
+/// Outside Windows the trampoline calls the entry, and its unwind table says
+/// nothing called it; on Windows it branches in with x30 zero, which ends a
+/// walk there.
 pub fn initial(top: usize, entry: usize, arg: usize, pc: usize, link: usize, _: Shadow) Registers {
     const sp = top - first_frame;
     const slots: [*]usize = @ptrFromInt(sp);
