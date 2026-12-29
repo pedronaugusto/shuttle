@@ -1,12 +1,16 @@
 //! `onStack`: that a function called on another stack is called as any other,
 //! and that the stack comes back as it was.
+const builtin = @import("builtin");
 const std = @import("std");
 const Coroutine = @import("coroutine.zig").Coroutine;
 const Stack = @import("Stack.zig");
 const onStack = @import("coroutine.zig").onStack;
+const memory = @import("memory.zig");
 const running = @import("running.zig");
 const supported = @import("arch.zig").supported;
 const trace = @import("trace.zig");
+
+const is_windows = builtin.target.os.tag == .windows;
 
 fn make() !Stack {
     return Stack.init(.{ .size = .fromRaw(128 * 1024) });
@@ -68,7 +72,9 @@ test "a stack with no room for the call refuses it, runs nothing and stays as it
     var stack = try make();
     defer stack.deinit();
     const top = stack.top;
-    _ = try stack.carveBytes(stack.top - stack.bottom - 64, .@"16");
+    // Windows keeps a guard page at the bottom of a stack, which nothing is carved from.
+    const kept: usize = if (is_windows) memory.pageSize() else 0;
+    _ = try stack.carveBytes(stack.top - stack.bottom - kept - 64, .@"16");
     const left = stack.top;
     var n: u32 = 0;
     try std.testing.expectError(error.StackTooSmall, onStack(&stack, count, .{&n}));

@@ -80,8 +80,10 @@ test "on a thread's own stack, what is left is within the size the thread was ma
     const thread = try std.Thread.spawn(.{ .stack_size = size }, Thread.run, .{&result});
     thread.join();
     const left = try result;
-    // A system may round the size up, and libc keep a thread's record in it.
-    try std.testing.expect(left <= size + 128 * 1024 and left > size - 256 * 1024);
+    // A system may round the size up, and libc keep a thread's record in it. Windows commits the size, and reserves what
+    // the program's header says where that is more.
+    const most = if (is_windows) @max(size, std.Thread.SpawnConfig.default_stack_size) else size;
+    try std.testing.expect(left <= most + 128 * 1024 and left > size - 256 * 1024);
 }
 
 test "on the main thread, what is left falls as it is used, and is asked of the thread's stack from a coroutine too" {
