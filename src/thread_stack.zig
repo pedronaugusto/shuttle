@@ -191,7 +191,11 @@ pub const Search = struct {
             .main_stack => std.mem.eql(u8, &s.tail, main_stack),
         };
         if (is_wanted) s.found = .{ .low = s.low, .high = s.high, .below = s.below };
-        s.* = .{ .wanted = s.wanted, .found = s.found, .below = s.high };
+        s.below = s.high;
+        s.low = 0;
+        s.high = 0;
+        s.field = .low;
+        s.tail = @splat(0);
     }
 
     /// `value` with a hexadecimal digit behind it. The kernel writes nothing

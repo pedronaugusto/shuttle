@@ -40,9 +40,9 @@ pub noinline fn remaining() ?Stack.Bytes {
 
 /// The lowest byte a stack is used to before the system raises an overflow,
 /// from its thread information block's bounds (`teb.Bounds`). The system
-/// never commits the lowest page, and raises one when
-/// the guard page reaches the page above. A stack committed down to its
-/// lowest byte (`Stack.initBuffer`) has neither.
+/// never commits the lowest page, and raises one when the guard page reaches
+/// the page above. A stack committed down to its lowest byte
+/// (`Stack.initBuffer`) has neither.
 pub fn lowestWindows(limit: usize, deallocation: usize, page: usize) usize {
     if (limit <= deallocation) return limit;
     return @min(limit, deallocation + 2 * page);
