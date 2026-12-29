@@ -6,7 +6,9 @@ const std = @import("std");
 const Context = @import("Context.zig");
 const Coroutine = @import("coroutine.zig").Coroutine;
 const Stack = @import("Stack.zig");
-const supported = @import("arch.zig").supported;
+/// Not on OpenBSD, which lets no stack pointer into memory that was not mapped
+/// as a stack, as a test's own memory is not.
+const supported = @import("arch.zig").supported and builtin.target.os.tag != .openbsd;
 
 /// How far in from an unaligned start a buffer's stack may begin.
 const edge = if (builtin.target.os.tag == .windows) std.heap.page_size_max else 16;
@@ -52,7 +54,9 @@ const Doubler = Coroutine(u32, u64, u64);
 /// Yields twice what it is given, until it is given zero.
 fn double(y: *Doubler.Yielder, first: u32) u64 {
     var n = first;
-    while (n != 0) n = y.yield(2 * @as(u64, n)) catch return 0;
+    while (n != 0) n = y.yield(2 * @as(u64, n)) catch |err| switch (err) {
+        error.Canceled => return 0,
+    };
     return 7;
 }
 

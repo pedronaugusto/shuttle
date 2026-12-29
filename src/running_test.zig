@@ -51,7 +51,8 @@ test "in a coroutine, what is left is what lies between the stack pointer and th
 }
 
 test "in a coroutine on a buffer, what is left ends where the buffer does" {
-    if (!supported) return error.SkipZigTest;
+    // OpenBSD lets no stack pointer into memory that was not mapped as a stack.
+    if (!supported or builtin.target.os.tag == .openbsd) return error.SkipZigTest;
     const memory = try std.testing.allocator.alloc(u8, 256 * 1024);
     defer std.testing.allocator.free(memory);
     const co = try Probe.init(try Stack.initBuffer(memory), measure, .{});

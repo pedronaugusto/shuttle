@@ -134,30 +134,26 @@ test "a trace of a call on another stack goes on into its caller" {
     try std.testing.expect(std.mem.findScalar(usize, inside.all(), here.buffer[2]) != null);
 }
 
-fn takeShorter(_: *Taker.Yielder, t: *Trace) void {
-    // Every length from the same call site, the whole trace first.
-    var short: [96]usize = undefined;
-    for (0..short.len + 1) |i| {
-        const room = if (i == 0) short.len else i - 1;
-        const taken = running.backtrace(short[0..room]);
-        if (i == 0) {
-            @memcpy(t.buffer[0..taken.len], taken);
-            t.len = taken.len;
-        } else if (!std.mem.eql(usize, taken, t.buffer[0..@min(room, t.len)])) {
-            t.len = 0;
-            return;
-        }
-    }
+/// A trace in a buffer of every length from none.
+const Lengths = struct {
+    var buffers: [97][96]usize = undefined;
+    var lens: [97]usize = undefined;
+};
+
+fn takeShorter(_: *Outer.Yielder, _: void) anyerror!void {
+    // One call site for them all: nothing in the loop tells one length from another.
+    for (&Lengths.buffers, &Lengths.lens, 0..) |*buffer, *len, room| len.* = running.backtrace(buffer[0..room]).len;
 }
 
 test "a short buffer holds the innermost frames of the same trace" {
     if (!supported or !trace.suspended_available) return error.SkipZigTest;
-    const co = try Taker.init(try make(), takeShorter, .{});
-    var t: Trace = .{};
-    _ = co.next(&t);
+    const co = try Outer.init(try make(), takeShorter, .{});
+    try co.next({}).returned;
     var stack = co.deinit();
     defer stack.deinit();
-    try std.testing.expect(t.len > 2);
+    const whole = Lengths.buffers[96][0..Lengths.lens[96]];
+    try std.testing.expect(whole.len > 2);
+    for (&Lengths.buffers, Lengths.lens, 0..) |*buffer, len, room| try std.testing.expectEqualSlices(usize, whole[0..@min(room, whole.len)], buffer[0..len]);
 }
 
 test "code in no coroutine gets its own trace, from where it asks" {
