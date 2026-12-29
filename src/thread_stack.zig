@@ -201,7 +201,6 @@ pub const Search = struct {
     /// `value` with a hexadecimal digit behind it. The kernel writes nothing
     /// else there; any other byte counts as zero.
     fn withDigit(value: usize, byte: u8) usize {
-        // glint-ignore: Z026 -- a byte that is no digit makes an address nothing asks for
         const digit = std.fmt.charToDigit(byte, 16) catch 0;
         return (value << 4) | digit;
     }
