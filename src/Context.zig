@@ -77,11 +77,7 @@ threadlocal var running_inside: ?*Context = null;
 /// in optimized builds). The address passes through an assembly statement,
 /// which the compiler cannot see through.
 noinline fn insideSlot() *?*Context {
-    // glint-ignore: P007 -- boundary: the slot's address passes through the processor unchanged, so the compiler cannot reuse one from before a switch
-    return asm volatile (""
-        : [address] "=r" (-> *?*Context),
-        : [slot] "0" (&running_inside),
-    );
+    return native.afresh(?*Context, &running_inside);
 }
 
 /// What the running code runs inside, as `inside` names it: null outside
@@ -171,9 +167,7 @@ pub fn initUnder(stack: *Stack, comptime Arg: type, comptime Message: type, entr
 fn make(stack: *Stack, comptime Arg: type, comptime Message: type, entry: Entry(Arg, Message), arg: Arg, resumer: ?*const Context) Stack.ReachError!Context {
     const top = stack.top - headroom;
     try stack.reach(top - native.first_frame);
-    // glint-ignore: P007 -- design: the headroom inside the stack, committed by `reach`; a stack's layout is address arithmetic over its reservation
-    const above: *[headroom]u8 = @ptrFromInt(top);
-    @memset(above, 0);
+    @memset(stack.usable()[top - stack.bottom ..][0..headroom], 0);
     if (native.shadow_stacks and stack.shadow.end == 0 and native.shadowStackPointer() != 0) noShadow();
     var trampoline = &native.trampoline;
     var link: usize = 0;
@@ -236,12 +230,12 @@ pub inline fn switchTo(from: *Context, to: *Context, comptime Message: type, mes
     const slot = insideSlot();
     from.inside = slot.*;
     slot.* = to.inside;
-    const t: native.Transfer = if (is_windows)
+    const t: native.Transfer(Message) = if (is_windows)
         .{ .from = &from.registers, .to = &to.registers, .message = message, .bounds = teb.exchange(&from.bounds, &to.bounds) }
     else
         .{ .from = &from.registers, .to = &to.registers, .message = message };
-    // glint-ignore: P007 -- boundary: the swap hands back the word the switch that resumed `from` sent, which every switch to `from` sends as a `Message`
-    return @ptrCast(@alignCast(native.swap(&t).message));
+    // What resumed `from` is a switch to it, which carries a `Message` too.
+    return native.swap(Message, &t).message;
 }
 
 /// A switch with a message `c` does not carry, to it or from it, which would

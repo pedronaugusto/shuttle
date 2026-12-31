@@ -384,10 +384,9 @@ pub fn inUse(p: *const Pool) u32 {
 /// The stacks ever handed out, or tried: those that cost more than address
 /// space. At most `count()`.
 pub fn reached(p: *const Pool) u32 {
-    var n: u32 = 0;
-    // glint-ignore: A004 -- no-danger: a class's `fresh` stays below its count (`claim`), and `init` summed the counts in a u32 with a check
-    for (p.classes) |*s| n += s.fresh.load(.monotonic).raw();
-    return n;
+    var n: Stacks = .fromRaw(0);
+    for (p.classes) |*s| n = n.add(s.fresh.load(.monotonic)) catch aegis.assert.never("init summed every class's count in a u32");
+    return n.raw();
 }
 
 /// How many stacks the pool holds, all classes together.

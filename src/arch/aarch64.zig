@@ -49,20 +49,29 @@ pub const Registers = extern struct {
 
 /// What a switch hands from one side to the other; on Windows also the
 /// stack bounds it exchanges.
-pub const Transfer = if (is_windows) extern struct {
-    from: *Registers,
-    to: *Registers,
-    message: ?*anyopaque,
-    bounds: teb.Exchange,
-} else extern struct {
-    from: *Registers,
-    to: *Registers,
-    message: ?*anyopaque,
-};
+pub fn Transfer(comptime Message: type) type {
+    return if (is_windows) extern struct {
+        from: *Registers,
+        to: *Registers,
+        message: ?Message,
+        bounds: teb.Exchange,
+
+        comptime {
+            if (@offsetOf(@This(), "message") != 16 or @offsetOf(@This(), "bounds") != 24) @compileError("the switch reads these offsets");
+        }
+    } else extern struct {
+        from: *Registers,
+        to: *Registers,
+        message: ?Message,
+
+        comptime {
+            if (@offsetOf(@This(), "message") != 16) @compileError("the switch reads this offset");
+        }
+    };
+}
 
 comptime {
-    if (@offsetOf(Registers, "lr") != 24 or @offsetOf(Registers, "control") != 32 or @offsetOf(Transfer, "message") != 16) @compileError("the switch reads these offsets");
-    if (is_windows and @offsetOf(Transfer, "bounds") != 24) @compileError("the switch reads these offsets");
+    if (@offsetOf(Registers, "lr") != 24 or @offsetOf(Registers, "control") != 32) @compileError("the switch reads these offsets");
 }
 
 pub fn control() Control {
@@ -76,7 +85,7 @@ pub fn control() Control {
 /// where a new context's entry takes its second argument. On Windows the
 /// stack bounds are exchanged last, just before the stack pointer moves
 /// (`teb`).
-pub inline fn swap(t: *const Transfer) *const Transfer {
+pub inline fn swap(comptime Message: type, t: *const Transfer(Message)) *const Transfer(Message) {
     return asm volatile (
         \\ ldp x0, x2, [x1]
         \\ mov x3, sp
@@ -98,7 +107,7 @@ pub inline fn swap(t: *const Transfer) *const Transfer {
         \\ br x4
         \\ 0:
         \\ hint #36
-        : [received] "={x1}" (-> *const Transfer),
+        : [received] "={x1}" (-> *const Transfer(Message)),
         : [sent] "0" (t),
         : clobbers);
 }
@@ -298,10 +307,38 @@ pub fn trampolineUnder() callconv(.naked) noreturn {
     ++ call_entry);
 }
 
+/// The running code's stack pointer.
+pub inline fn stackPointer() usize {
+    return asm volatile ("mov %[sp], sp"
+        : [sp] "=r" (-> usize),
+    );
+}
+
+/// `pointer` itself, which the compiler cannot know: it passes through a register
+/// that the processor's code might have changed.
+pub inline fn afresh(comptime T: type, pointer: *T) *T {
+    return asm volatile (""
+        : [address] "=r" (-> *T),
+        : [given] "0" (pointer),
+    );
+}
+
 /// The frame record a walk follows: [fp] the caller's frame pointer,
 /// [fp + 8] the return address.
 pub const record_caller = 0;
 pub const record_return = 8;
+
+/// A frame record's two words.
+pub const Record = extern struct { caller: usize, return_address: usize };
+
+/// The frame record of the frame pointer `fp`. The walk has seen that the two words
+/// lie in a stack, aligned.
+pub fn recordAt(fp: usize) *const Record {
+    comptime {
+        if (@offsetOf(Record, "return_address") != record_return - record_caller) @compileError("a record is laid out as the calling convention says");
+    }
+    return @ptrFromInt(fp);
+}
 
 /// A suspended context's registers as a frame record of the code that was
 /// suspended: its frame pointer and where it resumes lie as a function's

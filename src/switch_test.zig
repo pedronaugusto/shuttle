@@ -764,13 +764,13 @@ test "x86_64: values the switching code keeps in AVX-512's mask registers surviv
     std.mem.doNotOptimizeAway(&input);
     // The switch's own assembly: `switchTo` makes a call just before it, which the compiler
     // spills a mask around.
-    const t: native.Transfer = if (is_windows)
+    const t: native.Transfer(Context.Nothing) = if (is_windows)
         .{ .from = &Scrambler.driver.registers, .to = &Scrambler.task.registers, .message = null, .bounds = teb.exchange(&Scrambler.driver.bounds, &Scrambler.task.bounds) }
     else
         .{ .from = &Scrambler.driver.registers, .to = &Scrambler.task.registers, .message = null };
     var above: [6]@Vector(16, bool) = undefined;
     inline for (0..6) |i| above[i] = input[i] > @as(V, @splat(8));
-    _ = native.swap(&t);
+    _ = native.swap(Context.Nothing, &t);
     inline for (0..6) |i| {
         const kept: [16]u32 = @select(u32, above[i], @as(V, @splat(1)), @as(V, @splat(0)));
         for (kept, 0..) |one, lane| try std.testing.expectEqual(@as(u32, @intFromBool(lane + i > 8)), one);

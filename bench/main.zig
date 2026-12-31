@@ -9,7 +9,7 @@ const shuttle = @import("shuttle");
 const shakedown = @import("shakedown");
 const provenance = @import("preflight_bench_options");
 
-const WorkloadError = error{ OutOfMemory, SystemResources, Overflow, StackTooSmall, InvalidClasses, TooManyStacks, PoolEmpty };
+const WorkloadError = error{ OutOfMemory, SystemResources, Overflow, StackTooSmall, InvalidClasses, TooManyStacks, PoolEmpty, Canceled };
 const Row = shakedown.bench.Row(Bench, WorkloadError);
 
 const Counter = shuttle.Coroutine(u64, u64, error{Canceled}!u64);
@@ -105,7 +105,7 @@ const Bench = struct {
     }
 
     fn numbersNext(b: *Bench, units: u64) WorkloadError!void {
-        for (0..units) |_| b.sink +%= (b.numbers.next() catch unreachable).?; // glint-ignore: Z026 -- the body fails only when canceled
+        for (0..units) |_| b.sink +%= (try b.numbers.next()).?;
     }
 
     // Making contexts.
@@ -152,8 +152,8 @@ const Bench = struct {
     fn coroutinePooled(b: *Bench, units: u64) WorkloadError!void {
         for (0..units) |i| {
             const co = try Counter.init(try b.pool.take(.fromRaw(64 * 1024)) orelse return error.PoolEmpty, once, .{});
-            b.sink +%= co.next(i).returned catch unreachable; // glint-ignore: Z026 -- the body fails only when canceled
-            b.pool.give(co.deinit());
+            defer b.pool.give(co.deinit());
+            b.sink +%= try co.next(i).returned;
         }
     }
 };

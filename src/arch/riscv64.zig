@@ -24,14 +24,20 @@ pub const Registers = extern struct {
     control: Control,
 };
 
-pub const Transfer = extern struct {
-    from: *Registers,
-    to: *Registers,
-    message: ?*anyopaque,
-};
+pub fn Transfer(comptime Message: type) type {
+    return extern struct {
+        from: *Registers,
+        to: *Registers,
+        message: ?Message,
+
+        comptime {
+            if (@offsetOf(@This(), "message") != 16) @compileError("the switch reads this offset");
+        }
+    };
+}
 
 comptime {
-    if (@offsetOf(Registers, "ra") != 24 or @offsetOf(Registers, "control") != 32 or @offsetOf(Transfer, "message") != 16) @compileError("the switch reads these offsets");
+    if (@offsetOf(Registers, "ra") != 24 or @offsetOf(Registers, "control") != 32) @compileError("the switch reads these offsets");
 }
 
 pub fn control() Control {
@@ -55,7 +61,7 @@ else
 /// Saves the running context into `t.from`, loads `t.to` and runs it.
 /// Returns the transfer that resumed this context later; it travels in a1,
 /// where a new context's entry takes its second argument.
-pub inline fn swap(t: *const Transfer) *const Transfer {
+pub inline fn swap(comptime Message: type, t: *const Transfer(Message)) *const Transfer(Message) {
     return asm volatile (
         \\ ld a0, 0(a1)
         \\ ld a2, 8(a1)
@@ -72,7 +78,7 @@ pub inline fn swap(t: *const Transfer) *const Transfer {
         \\ ld a3, 16(a2)
         \\ jr a3
         \\ 0:
-        : [received] "={a1}" (-> *const Transfer),
+        : [received] "={a1}" (-> *const Transfer(Message)),
         : [sent] "0" (t),
         : clobbers);
 }
@@ -228,10 +234,38 @@ pub fn trampolineUnder() callconv(.naked) noreturn {
     ++ call_entry);
 }
 
+/// The running code's stack pointer.
+pub inline fn stackPointer() usize {
+    return asm volatile ("mv %[sp], sp"
+        : [sp] "=r" (-> usize),
+    );
+}
+
+/// `pointer` itself, which the compiler cannot know: it passes through a register
+/// that the processor's code might have changed.
+pub inline fn afresh(comptime T: type, pointer: *T) *T {
+    return asm volatile (""
+        : [address] "=r" (-> *T),
+        : [given] "0" (pointer),
+    );
+}
+
 /// The frame record a walk follows, relative to s0, which points just above
 /// it: [s0 - 16] the caller's s0, [s0 - 8] the return address.
 pub const record_caller = -16;
 pub const record_return = -8;
+
+/// A frame record's two words.
+pub const Record = extern struct { caller: usize, return_address: usize };
+
+/// The frame record of the frame pointer `fp`. The walk has seen that the two words
+/// lie in a stack, aligned.
+pub fn recordAt(fp: usize) *const Record {
+    comptime {
+        if (@offsetOf(Record, "return_address") != record_return - record_caller) @compileError("a record is laid out as the calling convention says");
+    }
+    return @ptrFromInt(fp - 16);
+}
 
 /// A suspended context's registers as a frame record of the code that was
 /// suspended: its frame pointer and where it resumes lie as a function's

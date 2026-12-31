@@ -13,7 +13,8 @@
 //! for suspended code.
 const builtin = @import("builtin");
 const std = @import("std");
-const native = @import("arch.zig").native;
+const arch = @import("arch.zig");
+const native = arch.native;
 const unwind = @import("unwind.zig");
 
 /// Whether frame records can be followed: not where frame pointers are
@@ -37,11 +38,12 @@ pub fn walk(start: usize, low: usize, high: usize, first: ?usize, out: []usize) 
     var fp = start;
     var kept: Kept = .{ .out = out, .wait_for = first };
     while (kept.wants()) {
-        const record_low = fp +% @as(usize, @bitCast(@as(isize, @min(native.record_caller, native.record_return))));
-        const record_high = record_low +% 2 * @sizeOf(usize);
+        const record_low = fp +% @as(usize, @bitCast(@as(isize, native.record_caller)));
+        const record_high = record_low +% @sizeOf(native.Record);
         if (fp % @alignOf(usize) != 0 or record_low < low or record_high > high or record_high < record_low) break;
-        const caller = load(fp, native.record_caller);
-        const ra = native.returnAddress(load(fp, native.record_return));
+        const record = native.recordAt(fp);
+        const caller = record.caller;
+        const ra = native.returnAddress(record.return_address);
         if (ra <= 1) break;
         kept.add(ra);
         // The stack grows down: a caller's frame is above its callee's, and
@@ -90,12 +92,6 @@ pub fn suspended(registers: *const native.Registers, low: usize, high: usize, fi
     return kept.taken();
 }
 
-fn load(fp: usize, comptime offset: comptime_int) usize {
-    const at = fp +% @as(usize, @bitCast(@as(isize, offset)));
-    // glint-ignore: P007 -- design: `walk` checked the record lies inside the stack
-    return @as(*const usize, @ptrFromInt(at)).*;
-}
-
 /// The running code's frame pointer.
 pub inline fn framePointer() usize {
     return @frameAddress();
@@ -105,21 +101,7 @@ pub inline fn framePointer() usize {
 /// where frame pointers are omitted and the frame pointer register holds
 /// anything.
 pub inline fn stackPointer() usize {
-    return switch (builtin.target.cpu.arch) {
-        // glint-ignore: P007 -- boundary: reads the stack pointer register
-        .x86_64 => asm volatile ("movq %%rsp, %[sp]"
-            : [sp] "=r" (-> usize),
-        ),
-        // glint-ignore: P007 -- boundary: reads the stack pointer register
-        .aarch64 => asm volatile ("mov %[sp], sp"
-            : [sp] "=r" (-> usize),
-        ),
-        // glint-ignore: P007 -- boundary: reads the stack pointer register
-        .riscv64 => asm volatile ("mv %[sp], sp"
-            : [sp] "=r" (-> usize),
-        ),
-        else => @frameAddress(),
-    };
+    return if (arch.supported) native.stackPointer() else @frameAddress();
 }
 
 /// The running code's return addresses, innermost first, into `out`, from

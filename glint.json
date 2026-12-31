@@ -56,6 +56,13 @@
       "reason": "Windows x64's own unwinder, run over suspended code: a leaf function's return address is read where the stack pointer points, inside the bounds given"
     },
     {
+      "file": "src/sanitizer.zig",
+      "rules": [
+        "P007"
+      ],
+      "reason": "ThreadSanitizer's fiber interface, four functions of its runtime: std declares none of them, and a switch it is not told of leaves it reading one context's stack as another's"
+    },
+    {
       "file": "src/Stack.zig",
       "rules": [
         "P007"

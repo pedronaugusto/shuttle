@@ -107,20 +107,29 @@ pub fn shadowStackPointer() usize {
 /// What a switch hands from one side to the other: where to save, what to
 /// load, and the message; on Windows also the stack bounds it exchanges.
 /// Read by the assembly at these offsets.
-pub const Transfer = if (is_windows) extern struct {
-    from: *Registers,
-    to: *Registers,
-    message: ?*anyopaque,
-    bounds: teb.Exchange,
-} else extern struct {
-    from: *Registers,
-    to: *Registers,
-    message: ?*anyopaque,
-};
+pub fn Transfer(comptime Message: type) type {
+    return if (is_windows) extern struct {
+        from: *Registers,
+        to: *Registers,
+        message: ?Message,
+        bounds: teb.Exchange,
+
+        comptime {
+            if (@offsetOf(@This(), "message") != 16 or @offsetOf(@This(), "bounds") != 24) @compileError("the switch reads these offsets");
+        }
+    } else extern struct {
+        from: *Registers,
+        to: *Registers,
+        message: ?Message,
+
+        comptime {
+            if (@offsetOf(@This(), "message") != 16) @compileError("the switch reads this offset");
+        }
+    };
+}
 
 comptime {
-    if (@offsetOf(Registers, "control") != 24 or @offsetOf(Registers, "ssp") != 32 or @offsetOf(Transfer, "message") != 16) @compileError("the switch reads these offsets");
-    if (is_windows and @offsetOf(Transfer, "bounds") != 24) @compileError("the switch reads these offsets");
+    if (@offsetOf(Registers, "control") != 24 or @offsetOf(Registers, "ssp") != 32) @compileError("the switch reads these offsets");
 }
 
 /// The control state of the running code.
@@ -151,33 +160,33 @@ const extended_general = builtin.zig_backend == .stage2_llvm and builtin.target.
 /// Returns the transfer that resumed this context later. The transfer's
 /// address goes in the register a new context's entry takes its second
 /// argument in (rsi, or rdx on Windows), so the trampoline need not move it.
-pub inline fn swap(t: *const Transfer) *const Transfer {
-    return if (extended_general) swapCalled(t) else swapHere(t);
+pub inline fn swap(comptime Message: type, t: *const Transfer(Message)) *const Transfer(Message) {
+    return if (extended_general) swapCalled(Message, t) else swapHere(Message, t);
 }
 
 /// The switch as a call. On Windows, whose convention may have a call keep r30
 /// and r31, they are outputs, so this function saves them where it does. The
 /// mask registers a call never keeps.
-noinline fn swapCalled(t: *const Transfer) *const Transfer {
-    if (!is_windows) return swapHere(t);
+noinline fn swapCalled(comptime Message: type, t: *const Transfer(Message)) *const Transfer(Message) {
+    if (!is_windows) return swapHere(Message, t);
     var r30: u64 = undefined;
     var r31: u64 = undefined;
     return asm volatile (body("rdx")
-        : [received] "={rdx}" (-> *const Transfer),
+        : [received] "={rdx}" (-> *const Transfer(Message)),
           [r30] "={r30}" (r30),
           [r31] "={r31}" (r31),
         : [sent] "0" (t),
         : clobbers(.rdx));
 }
 
-inline fn swapHere(t: *const Transfer) *const Transfer {
-    if (mask_registers) return swapWithMasks(t);
+inline fn swapHere(comptime Message: type, t: *const Transfer(Message)) *const Transfer(Message) {
+    if (mask_registers) return swapWithMasks(Message, t);
     if (is_windows) return asm volatile (body("rdx")
-        : [received] "={rdx}" (-> *const Transfer),
+        : [received] "={rdx}" (-> *const Transfer(Message)),
         : [sent] "0" (t),
         : clobbers(.rdx));
     return asm volatile (body("rsi")
-        : [received] "={rsi}" (-> *const Transfer),
+        : [received] "={rsi}" (-> *const Transfer(Message)),
         : [sent] "0" (t),
         : clobbers(.rsi));
 }
@@ -185,7 +194,7 @@ inline fn swapHere(t: *const Transfer) *const Transfer {
 /// `swapHere`, where a value may be in a mask register. Sixteen bits are the
 /// registers' width without AVX-512BW, and an output of them is the whole
 /// register to the compiler, whatever a wider one held.
-inline fn swapWithMasks(t: *const Transfer) *const Transfer {
+inline fn swapWithMasks(comptime Message: type, t: *const Transfer(Message)) *const Transfer(Message) {
     var k0: u16 = undefined;
     var k1: u16 = undefined;
     var k2: u16 = undefined;
@@ -195,7 +204,7 @@ inline fn swapWithMasks(t: *const Transfer) *const Transfer {
     var k6: u16 = undefined;
     var k7: u16 = undefined;
     if (is_windows) return asm volatile (body("rdx")
-        : [received] "={rdx}" (-> *const Transfer),
+        : [received] "={rdx}" (-> *const Transfer(Message)),
           [k0] "={k0}" (k0),
           [k1] "={k1}" (k1),
           [k2] "={k2}" (k2),
@@ -207,7 +216,7 @@ inline fn swapWithMasks(t: *const Transfer) *const Transfer {
         : [sent] "0" (t),
         : clobbers(.rdx));
     return asm volatile (body("rsi")
-        : [received] "={rsi}" (-> *const Transfer),
+        : [received] "={rsi}" (-> *const Transfer(Message)),
           [k0] "={k0}" (k0),
           [k1] "={k1}" (k1),
           [k2] "={k2}" (k2),
@@ -512,10 +521,38 @@ else
     \\
 ;
 
+/// The running code's stack pointer.
+pub inline fn stackPointer() usize {
+    return asm volatile ("movq %%rsp, %[sp]"
+        : [sp] "=r" (-> usize),
+    );
+}
+
+/// `pointer` itself, which the compiler cannot know: it passes through a register
+/// that the processor's code might have changed.
+pub inline fn afresh(comptime T: type, pointer: *T) *T {
+    return asm volatile (""
+        : [address] "=r" (-> *T),
+        : [given] "0" (pointer),
+    );
+}
+
 /// The frame record a walk follows: [fp] the caller's frame pointer,
 /// [fp + 8] the return address.
 pub const record_caller = 0;
 pub const record_return = 8;
+
+/// A frame record's two words.
+pub const Record = extern struct { caller: usize, return_address: usize };
+
+/// The frame record of the frame pointer `fp`. The walk has seen that the two words
+/// lie in a stack, aligned.
+pub fn recordAt(fp: usize) *const Record {
+    comptime {
+        if (@offsetOf(Record, "return_address") != record_return - record_caller) @compileError("a record is laid out as the calling convention says");
+    }
+    return @ptrFromInt(fp);
+}
 
 /// A suspended context's registers as a frame record of the code that was
 /// suspended: its frame pointer and where it resumes lie as a function's
